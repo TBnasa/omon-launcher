@@ -1,0 +1,48 @@
+# Omon Launcher
+
+A minimalist, free, ad-free, and open-source (MIT) Android launcher with a sharp-edged monochrome brutalist aesthetic.
+
+Built with Flutter and a direct native Android Kotlin `MethodChannel` bridge — zero trackers, zero ads, and zero third-party pub packages.
+
+## Features
+
+- **Sharp-Edged Brutalist Design:** Strict `0px` corner geometry, crisp hairline borders, high-contrast pure black-and-white Dark & Light themes, and distraction-free typography.
+- **Solid Canvas & Dimmed Wallpaper Modes:** Switch between a pure monochrome solid canvas or your live system wallpaper with configurable dimming (`0%–85%`) and automatic contrast adaptation.
+- **Monochrome Icon Filter:** Optional grayscale icon rendering across the home screen, dock, and app drawer for a cohesive monochrome look.
+- **Zero-Jank App Drawer:** GPU-composited slide-up drawer supporting both **Grid** (3–5 columns) and **Minimal List** layouts, an interactive **A–Z** quick-index rail, frequent/recent apps row, and instant **English & Turkish** character-aware search.
+- **Rich Layout & Gesture Settings:** Configure At-a-Glance header (24h/12h clock, date, live battery percentage), search bar, dock visibility and slot count (4–5), compact/medium/large icon presets, hidden apps, and double-tap / swipe-down gestures (notifications, search, settings, or none).
+- **Bilingual Localization:** Ships with **English** as the default language and full **Turkish** localization switchable live in settings.
+- **Zero Third-Party Pub Packages:** All native Android integration (installed app queries, icon loading, package launch/info/uninstall, wallpaper & notification shade access, battery status, and `SharedPreferences` persistence) runs directly through `MainActivity.kt` via a Kotlin `MethodChannel` bridge.
+
+## Tech Stack
+
+- **UI Framework:** Flutter (Dart SDK `^3.14.0`)
+- **Native Bridge:** Android Kotlin (`MethodChannel`, `minSdk 26`, `targetSdk 35`, `compileSdk 36`)
+- **Storage:** Native Android `SharedPreferences` (JSON-serialized immutable settings)
+
+## Local Development & Build
+
+### Prerequisites
+- Flutter SDK (with Dart `^3.14.0`)
+- Android SDK (API 35 / 36) & JDK 17
+
+### Analyze & Test
+```bash
+flutter analyze
+flutter test
+```
+
+### Build Release APK (ARM64)
+```bash
+flutter build apk --release --target-platform android-arm64
+```
+
+The release APK is generated at `build/app/outputs/flutter-apk/app-release.apk`.
+
+## Privacy
+
+Omon Launcher collects **zero telemetry**, includes **no analytics or ads**, and requests no internet permission for user tracking. All launcher settings and usage counts remain strictly on-device.
+
+## License
+
+This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.
