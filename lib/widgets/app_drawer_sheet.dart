@@ -40,7 +40,15 @@ class _AppDrawerSheetState extends State<AppDrawerSheet> {
   final ScrollController _scrollController = ScrollController();
   String _query = '';
   String? _activeScrubLetter;
+  bool _dragStartedAtTop = false;
   bool _draggingDrawerDown = false;
+
+  void _dismissKeyboard() {
+    if (widget.searchFocusNode.hasFocus) {
+      widget.searchFocusNode.unfocus();
+    }
+    FocusManager.instance.primaryFocus?.unfocus();
+  }
 
   @override
   void initState() {
@@ -133,10 +141,16 @@ class _AppDrawerSheetState extends State<AppDrawerSheet> {
         }
         final showIndexRail = availableLetters.length > 6;
 
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        final drawerBg = isDark
+            ? const Color(0xFF000000)
+            : const Color(0xFFFFFFFF);
+
         return Material(
-          color: colorScheme.surface,
+          color: drawerBg,
           child: Container(
             decoration: BoxDecoration(
+              color: drawerBg,
               border: Border(
                 top: BorderSide(
                   color: colorScheme.onSurface,
@@ -151,10 +165,13 @@ class _AppDrawerSheetState extends State<AppDrawerSheet> {
                   // Top drag zone + sharp rectangular search field.
                   GestureDetector(
                     behavior: HitTestBehavior.translucent,
+                    onVerticalDragStart: (_) => _dismissKeyboard(),
                     onVerticalDragUpdate: (details) {
+                      _dismissKeyboard();
                       widget.onDragUpdate(details.delta.dy);
                     },
                     onVerticalDragEnd: (details) {
+                      _dismissKeyboard();
                       widget.onDragEnd(details.primaryVelocity ?? 0);
                     },
                     child: Padding(
@@ -238,16 +255,33 @@ class _AppDrawerSheetState extends State<AppDrawerSheet> {
                         else
                           NotificationListener<ScrollNotification>(
                             onNotification: (notification) {
-                              if (notification is OverscrollNotification &&
-                                  notification.overscroll < -6 &&
-                                  _scrollController.offset <= 0) {
-                                _draggingDrawerDown = true;
-                                widget.onDragUpdate(-notification.overscroll);
+                              if (notification is ScrollStartNotification) {
+                                if (notification.dragDetails != null) {
+                                  _dismissKeyboard();
+                                  _dragStartedAtTop =
+                                      _scrollController.hasClients &&
+                                      _scrollController.offset <= 0.5;
+                                } else {
+                                  _dragStartedAtTop = false;
+                                }
                               } else if (notification
-                                      is ScrollEndNotification &&
-                                  _draggingDrawerDown) {
-                                _draggingDrawerDown = false;
-                                widget.onDragEnd(0);
+                                      is OverscrollNotification &&
+                                  notification.dragDetails != null) {
+                                _dismissKeyboard();
+                                if (_dragStartedAtTop &&
+                                    notification.overscroll < -6 &&
+                                    _scrollController.offset <= 0.5) {
+                                  _draggingDrawerDown = true;
+                                  widget.onDragUpdate(-notification.overscroll);
+                                }
+                              } else if (notification
+                                  is ScrollEndNotification) {
+                                _dragStartedAtTop = false;
+                                if (_draggingDrawerDown) {
+                                  _draggingDrawerDown = false;
+                                  _dismissKeyboard();
+                                  widget.onDragEnd(0);
+                                }
                               }
                               return false;
                             },
@@ -295,8 +329,6 @@ class _AppDrawerSheetState extends State<AppDrawerSheet> {
                                                 .iconListenableFor(
                                                   app.packageName,
                                                 ),
-                                            monochromeIcons:
-                                                settings.monochromeIcons,
                                             showBorders: settings.showBorders,
                                             iconSize: iconSize,
                                             showLabel:
@@ -355,8 +387,6 @@ class _AppDrawerSheetState extends State<AppDrawerSheet> {
                                                   app.packageName,
                                                 ),
                                             iconSize: listIconSize,
-                                            monochromeIcons:
-                                                settings.monochromeIcons,
                                             showBorders: settings.showBorders,
                                             onTap: () {
                                               widget.controller.launchApp(app);
@@ -394,8 +424,6 @@ class _AppDrawerSheetState extends State<AppDrawerSheet> {
                                                 .iconListenableFor(
                                                   app.packageName,
                                                 ),
-                                            monochromeIcons:
-                                                settings.monochromeIcons,
                                             showBorders: settings.showBorders,
                                             iconSize: iconSize,
                                             showLabel:
@@ -433,6 +461,7 @@ class _AppDrawerSheetState extends State<AppDrawerSheet> {
                               letters: availableLetters,
                               activeLetter: _activeScrubLetter,
                               onSelectLetter: (letter) {
+                                _dismissKeyboard();
                                 if (_activeScrubLetter != letter) {
                                   HapticFeedback.selectionClick();
                                   setState(() => _activeScrubLetter = letter);
@@ -499,7 +528,6 @@ class _BrutalistAppListRow extends StatelessWidget {
     required this.app,
     required this.iconListenable,
     required this.iconSize,
-    required this.monochromeIcons,
     required this.showBorders,
     required this.onTap,
     required this.onLongPress,
@@ -508,7 +536,6 @@ class _BrutalistAppListRow extends StatelessWidget {
   final AppEntry app;
   final ValueListenable<Uint8List?> iconListenable;
   final double iconSize;
-  final bool monochromeIcons;
   final bool showBorders;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
@@ -544,7 +571,6 @@ class _BrutalistAppListRow extends StatelessWidget {
                 label: app.label,
                 iconListenable: iconListenable,
                 size: iconSize,
-                monochrome: monochromeIcons,
                 showBorder: showBorders,
               ),
               const SizedBox(width: 14),
@@ -602,7 +628,7 @@ class _DrawerSearchField extends StatelessWidget {
     return Container(
       height: 50,
       decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerLow,
+        color: colorScheme.surface,
         borderRadius: BorderRadius.zero,
         border: Border.all(
           color: showBorders ? colorScheme.onSurface : colorScheme.outline,
@@ -620,6 +646,7 @@ class _DrawerSearchField extends StatelessWidget {
             child: TextField(
               controller: controller,
               focusNode: focusNode,
+              autofocus: false,
               textInputAction: TextInputAction.go,
               onSubmitted: (_) => onSubmitted(),
               style: textTheme.bodyLarge,

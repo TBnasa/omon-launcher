@@ -49,6 +49,14 @@ class _HomeScreenState extends State<HomeScreen>
   int _lastHomePressTick = 0;
   double _downwardDragAccum = 0;
   bool _swipeDownTriggered = false;
+  bool _homeDragStartedClosed = false;
+
+  void _dismissKeyboard() {
+    if (_searchFocusNode.hasFocus) {
+      _searchFocusNode.unfocus();
+    }
+    FocusManager.instance.primaryFocus?.unfocus();
+  }
 
   @override
   void initState() {
@@ -122,6 +130,9 @@ class _HomeScreenState extends State<HomeScreen>
     final visible = v > 0.001;
     if (_drawerVisible.value != visible) {
       _drawerVisible.value = visible;
+      if (!visible) {
+        _dismissKeyboard();
+      }
     }
     final blocked = v > 0.15;
     if (_homePointerBlocked.value != blocked) {
@@ -143,25 +154,36 @@ class _HomeScreenState extends State<HomeScreen>
     }
   }
 
-  void _openDrawer({bool focusSearch = false}) {
+  void _openDrawer({
+    bool focusSearch = false,
+    bool allowAutoFocus = false,
+    bool fromClosedGesture = false,
+  }) {
+    final bool wasClosed = _drawerController.value < 0.05 || fromClosedGesture;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     if (reduceMotion) {
       _drawerController.value = 1.0;
     } else {
       _drawerController.animateTo(1.0, curve: Curves.easeOutCubic);
     }
-    final shouldFocus = focusSearch || widget.controller.settings.autoFocusSearch;
+    final shouldFocus =
+        focusSearch ||
+        (allowAutoFocus &&
+            wasClosed &&
+            widget.controller.settings.autoFocusSearch);
     if (shouldFocus) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _drawerController.value > 0.0) {
           _searchFocusNode.requestFocus();
         }
       });
+    } else {
+      _dismissKeyboard();
     }
   }
 
   void _closeDrawer() {
-    _searchFocusNode.unfocus();
+    _dismissKeyboard();
     if (_searchController.text.isNotEmpty) {
       _searchController.clear();
     }
@@ -183,7 +205,7 @@ class _HomeScreenState extends State<HomeScreen>
         widget.controller.expandNotifications();
       case GestureAction.search:
         HapticFeedback.selectionClick();
-        _openDrawer(focusSearch: true);
+        _openDrawer(focusSearch: true, allowAutoFocus: false);
       case GestureAction.settings:
         HapticFeedback.selectionClick();
         _openSettings();
@@ -193,6 +215,7 @@ class _HomeScreenState extends State<HomeScreen>
   void _handleHomeVerticalDragStart(DragStartDetails details) {
     _downwardDragAccum = 0;
     _swipeDownTriggered = false;
+    _homeDragStartedClosed = _drawerController.value < 0.05;
   }
 
   void _handleHomeVerticalDragUpdate(
@@ -214,6 +237,8 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   void _handleHomeVerticalDragEnd(DragEndDetails details) {
+    final startedClosed = _homeDragStartedClosed;
+    _homeDragStartedClosed = false;
     final velocity = details.primaryVelocity ?? 0;
     if (_drawerController.value == 0.0) {
       if (!_swipeDownTriggered && velocity > 900) {
@@ -222,16 +247,18 @@ class _HomeScreenState extends State<HomeScreen>
       return;
     }
     if (velocity < -500 || (_drawerController.value > 0.25 && velocity <= 500)) {
-      _openDrawer();
+      _openDrawer(
+        focusSearch: false,
+        allowAutoFocus: startedClosed,
+        fromClosedGesture: startedClosed,
+      );
     } else {
       _closeDrawer();
     }
   }
 
   void _handleDrawerDragUpdate(double dy) {
-    if (_searchFocusNode.hasFocus) {
-      _searchFocusNode.unfocus();
-    }
+    _dismissKeyboard();
     final screenHeight = MediaQuery.sizeOf(context).height;
     final next = (_drawerController.value - (dy / (screenHeight * 0.55)))
         .clamp(0.0, 1.0);
@@ -239,15 +266,16 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   void _handleDrawerDragEnd(double velocity) {
+    _dismissKeyboard();
     if (velocity > 550 || (_drawerController.value < 0.72 && velocity >= -500)) {
       _closeDrawer();
     } else {
-      _openDrawer();
+      _openDrawer(focusSearch: false, allowAutoFocus: false);
     }
   }
 
   void _openSettings() {
-    _searchFocusNode.unfocus();
+    _dismissKeyboard();
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => SettingsScreen(controller: widget.controller),
@@ -328,7 +356,6 @@ class _HomeScreenState extends State<HomeScreen>
       builder: (context, _) {
         final screenHeight = MediaQuery.sizeOf(context).height;
         final theme = Theme.of(context);
-        final colorScheme = theme.colorScheme;
         final isDarkTheme = theme.brightness == Brightness.dark;
         final settings = widget.controller.settings;
         final strings = widget.controller.strings;
@@ -390,7 +417,8 @@ class _HomeScreenState extends State<HomeScreen>
                   // Crisp swipe-up chevron to open App Drawer.
                   GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    onTap: _openDrawer,
+                    onTap: () =>
+                        _openDrawer(focusSearch: false, allowAutoFocus: true),
                     child: Padding(
                       padding: const EdgeInsets.only(top: 6, bottom: 6),
                       child: Center(
@@ -421,7 +449,10 @@ class _HomeScreenState extends State<HomeScreen>
                         isTr: settings.locale == AppLocale.tr,
                         showBorders: settings.showBorders,
                         solidCanvas: settings.solidCanvas,
-                        onTapSearch: () => _openDrawer(focusSearch: true),
+                        onTapSearch: () => _openDrawer(
+                          focusSearch: true,
+                          allowAutoFocus: false,
+                        ),
                         onTapSettings: _openSettings,
                       ),
                     )
@@ -471,12 +502,22 @@ class _HomeScreenState extends State<HomeScreen>
             },
             child: Scaffold(
               backgroundColor: settings.solidCanvas
-                  ? colorScheme.surface
+                  ? (isDarkTheme
+                        ? const Color(0xFF000000)
+                        : const Color(0xFFFFFFFF))
                   : Colors.transparent,
               resizeToAvoidBottomInset: false,
               body: Stack(
                 fit: StackFit.expand,
                 children: <Widget>[
+                  // Full-bleed opaque monochrome canvas covering behind system bars.
+                  if (settings.solidCanvas)
+                    ColoredBox(
+                      color: isDarkTheme
+                          ? const Color(0xFF000000)
+                          : const Color(0xFFFFFFFF),
+                    ),
+
                   // Wallpaper dim scrim (only when not on solid monochrome canvas).
                   if (!settings.solidCanvas && settings.wallpaperDim > 0.0)
                     IgnorePointer(
@@ -500,7 +541,7 @@ class _HomeScreenState extends State<HomeScreen>
                     },
                   ),
 
-                  // App Drawer overlay (Offstage + TickerMode when closed = 0 paint cost).
+                  // App Drawer overlay (Offstage + ExcludeFocus + TickerMode when closed).
                   Positioned.fill(
                     child: ValueListenableBuilder<bool>(
                       valueListenable: _drawerVisible,
@@ -508,7 +549,10 @@ class _HomeScreenState extends State<HomeScreen>
                       builder: (context, visible, child) {
                         return Offstage(
                           offstage: !visible,
-                          child: TickerMode(enabled: visible, child: child!),
+                          child: ExcludeFocus(
+                            excluding: !visible,
+                            child: TickerMode(enabled: visible, child: child!),
+                          ),
                         );
                       },
                     ),
@@ -622,7 +666,6 @@ class _PinnedHomeGrid extends StatelessWidget {
           return AppIconTile(
             app: app,
             iconListenable: controller.iconListenableFor(app.packageName),
-            monochromeIcons: settings.monochromeIcons,
             showBorders: settings.showBorders,
             iconSize: iconSize,
             showLabel: settings.showHomeLabels,
@@ -668,7 +711,7 @@ class _BrutalistDock extends StatelessWidget {
               ? const Color(0xCC000000)
               : const Color(0xCCFFFFFF));
     final dockBg = solidCanvas
-        ? colorScheme.surfaceContainerLow
+        ? colorScheme.surface
         : (useDarkForeground
               ? const Color(0xCCFFFFFF)
               : const Color(0xB3000000));
@@ -697,7 +740,6 @@ class _BrutalistDock extends StatelessWidget {
                     iconListenable: controller.iconListenableFor(
                       app.packageName,
                     ),
-                    monochromeIcons: settings.monochromeIcons,
                     showBorders: settings.showBorders,
                     iconSize: iconSize,
                     showLabel: false,
@@ -741,7 +783,7 @@ class _BrutalistSearchBar extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final bgColor = solidCanvas
-        ? colorScheme.surfaceContainerLow
+        ? colorScheme.surface
         : colorScheme.surface.withValues(alpha: 0.90);
 
     return Material(

@@ -147,6 +147,10 @@ class AppStrings {
       : 'Use pure monochrome black/white instead of wallpaper';
   String get wallpaperDimTitle =>
       _isTr ? 'Duvar kağıdı karartma' : 'Wallpaper dim';
+  String get iconStyleTitle => _isTr ? 'Simge stili' : 'Icon style';
+  String get iconStylePixelMono => _isTr ? 'Piksel S/B' : 'Pixel B&W';
+  String get iconStylePixelColor => _isTr ? 'Piksel Renkli' : 'Pixel Color';
+  String get iconStyleOriginal => _isTr ? 'Orijinal' : 'Original';
   String get monochromeIconsTitle =>
       _isTr ? 'Monokrom simgeler' : 'Monochrome icons';
   String get monochromeIconsSubtitle => _isTr

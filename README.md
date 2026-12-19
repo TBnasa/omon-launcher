@@ -7,8 +7,8 @@ Built with Flutter and a direct native Android Kotlin `MethodChannel` bridge —
 ## Features
 
 - **Sharp-Edged Brutalist Design:** Strict `0px` corner geometry, crisp hairline borders, high-contrast pure black-and-white Dark & Light themes, and distraction-free typography.
-- **Solid Canvas & Dimmed Wallpaper Modes:** Switch between a pure monochrome solid canvas or your live system wallpaper with configurable dimming (`0%–85%`) and automatic contrast adaptation.
-- **Monochrome Icon Filter:** Optional grayscale icon rendering across the home screen, dock, and app drawer for a cohesive monochrome look.
+- **Pure `#000000` Default Canvas & Wallpaper Mode:** Defaults to a full-bleed pure `#000000` solid black canvas (or `#FFFFFF` in light mode) behind system bars, with an optional live wallpaper mode featuring configurable dimming (`0%–85%`) and automatic contrast adaptation.
+- **Built-In Pixel-Art Icon Engine:** Native Kotlin icon rasterizer that renders full-bleed nearest-neighbor pixel-art square icons with three live-switchable styles — **Pixel B&W** (Bayer-dithered monochrome default), **Pixel Color** (retro quantized palette), and **Original** — across the home dock and app drawer.
 - **Zero-Jank App Drawer:** GPU-composited slide-up drawer supporting both **Grid** (3–5 columns) and **Minimal List** layouts, an interactive **A–Z** quick-index rail, frequent/recent apps row, and instant **English & Turkish** character-aware search.
 - **Rich Layout & Gesture Settings:** Configure At-a-Glance header (24h/12h clock, date, live battery percentage), search bar, dock visibility and slot count (4–5), compact/medium/large icon presets, hidden apps, and double-tap / swipe-down gestures (notifications, search, settings, or none).
 - **Bilingual Localization:** Ships with **English** as the default language and full **Turkish** localization switchable live in settings.

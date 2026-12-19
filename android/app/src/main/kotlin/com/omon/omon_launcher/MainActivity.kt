@@ -14,7 +14,7 @@ import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.BatteryManager
@@ -43,7 +43,13 @@ class MainActivity : FlutterActivity() {
         private const val CHANNEL = "com.omon.launcher/native"
         private const val PREFS_NAME = "omon_launcher_prefs"
         private const val KEY_STATE_JSON = "launcher_state_json"
-        private const val ICON_SIZE_PX = 112
+        private const val ICON_SIZE_PX = 108
+        private const val PIXEL_GRID_SIZE = 18
+        private const val STYLE_PIXEL_MONO = "pixelMono"
+        private const val STYLE_PIXEL_COLOR = "pixelColor"
+        private const val STYLE_ORIGINAL = "original"
+        private const val SOLID_ICON_BG = 0xFF0D0D0D.toInt()
+        private val ALL_ICON_STYLES = arrayOf(STYLE_PIXEL_MONO, STYLE_PIXEL_COLOR, STYLE_ORIGINAL)
     }
 
     private var methodChannel: MethodChannel? = null
@@ -115,10 +121,11 @@ class MainActivity : FlutterActivity() {
 
             "getAppIcons" -> {
                 val packages = call.argument<List<String>>("packages") ?: emptyList()
+                val style = normalizeIconStyle(call.argument<String>("style"))
                 ioExecutor.execute {
                     val icons = HashMap<String, ByteArray>(packages.size)
                     for (pkg in packages) {
-                        val bytes = loadIconBytes(pkg)
+                        val bytes = loadIconBytes(pkg, style)
                         if (bytes != null) {
                             icons[pkg] = bytes
                         }
@@ -212,12 +219,20 @@ class MainActivity : FlutterActivity() {
 
     private fun getOrCreateIconCacheDir(): File {
         iconCacheDir?.let { return it }
-        val dir = File(cacheDir, "app_icons_$ICON_SIZE_PX")
+        val dir = File(cacheDir, "app_icons_v2")
         if (!dir.exists()) {
             dir.mkdirs()
         }
         iconCacheDir = dir
         return dir
+    }
+
+    private fun normalizeIconStyle(raw: String?): String {
+        return when (raw) {
+            STYLE_PIXEL_COLOR -> STYLE_PIXEL_COLOR
+            STYLE_ORIGINAL -> STYLE_ORIGINAL
+            else -> STYLE_PIXEL_MONO
+        }
     }
 
     private fun queryLaunchableApps(): List<Map<String, Any>> {
@@ -292,16 +307,17 @@ class MainActivity : FlutterActivity() {
         return stamp
     }
 
-    private fun loadIconBytes(packageName: String): ByteArray? {
-        iconMemoryCache.get(packageName)?.let { return it }
+    private fun loadIconBytes(packageName: String, style: String): ByteArray? {
+        val memKey = "${packageName}_$style"
+        iconMemoryCache.get(memKey)?.let { return it }
 
         val dir = getOrCreateIconCacheDir()
         val versionStamp = resolveVersionStamp(packageName)
-        val cacheFile = File(dir, "${packageName}_$versionStamp.png")
+        val cacheFile = File(dir, "${packageName}_${versionStamp}_$style.png")
         if (cacheFile.exists() && cacheFile.length() > 0) {
             try {
                 val bytes = cacheFile.readBytes()
-                iconMemoryCache.put(packageName, bytes)
+                iconMemoryCache.put(memKey, bytes)
                 return bytes
             } catch (_: Exception) {
                 // Fall through and regenerate icon bytes.
@@ -314,36 +330,104 @@ class MainActivity : FlutterActivity() {
             return null
         }
 
-        val originalBitmap = (drawable as? BitmapDrawable)?.bitmap
-        val bitmap = drawableToBitmap(drawable, ICON_SIZE_PX)
+        val bitmap = renderStyledIcon(drawable, style)
         val out = ByteArrayOutputStream(8192)
         bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
         val bytes = out.toByteArray()
-        if (bitmap !== originalBitmap) {
-            bitmap.recycle()
-        }
+        bitmap.recycle()
 
         try {
             cacheFile.writeBytes(bytes)
         } catch (_: Exception) {
             // Disk cache failure is non-fatal.
         }
-        iconMemoryCache.put(packageName, bytes)
+        iconMemoryCache.put(memKey, bytes)
         return bytes
     }
 
-    private fun drawableToBitmap(drawable: Drawable, sizePx: Int): Bitmap {
-        if (drawable is BitmapDrawable && drawable.bitmap != null) {
-            val bmp = drawable.bitmap
-            if (bmp.width == sizePx && bmp.height == sizePx) {
-                return bmp
-            }
-            return Bitmap.createScaledBitmap(bmp, sizePx, sizePx, true)
+    /**
+     * Renders an app drawable onto a full-bleed 90-degree sharp square [ICON_SIZE_PX] bitmap
+     * and applies the requested pixel-art quantization pipeline.
+     */
+    private fun renderStyledIcon(drawable: Drawable, style: String): Bitmap {
+        val fullSquare = renderFullBleedSquare(drawable, ICON_SIZE_PX)
+        if (style == STYLE_ORIGINAL) {
+            return fullSquare
         }
+
+        val tiny = Bitmap.createScaledBitmap(fullSquare, PIXEL_GRID_SIZE, PIXEL_GRID_SIZE, true)
+        fullSquare.recycle()
+
+        val pixelCount = PIXEL_GRID_SIZE * PIXEL_GRID_SIZE
+        val pixels = IntArray(pixelCount)
+        tiny.getPixels(pixels, 0, PIXEL_GRID_SIZE, 0, 0, PIXEL_GRID_SIZE, PIXEL_GRID_SIZE)
+
+        if (style == STYLE_PIXEL_COLOR) {
+            for (i in 0 until pixelCount) {
+                val argb = pixels[i]
+                val r = (argb ushr 16) and 0xFF
+                val g = (argb ushr 8) and 0xFF
+                val b = argb and 0xFF
+                val qr = ((r + 42) / 85).coerceIn(0, 3) * 85
+                val qg = ((g + 42) / 85).coerceIn(0, 3) * 85
+                val qb = ((b + 42) / 85).coerceIn(0, 3) * 85
+                pixels[i] = (0xFF shl 24) or (qr shl 16) or (qg shl 8) or qb
+            }
+        } else {
+            // 2x2 Bayer ordered dither quantized to 4 brutalist monochrome levels.
+            for (y in 0 until PIXEL_GRID_SIZE) {
+                val rowOffset = y * PIXEL_GRID_SIZE
+                val yBit = (y and 1) shl 1
+                for (x in 0 until PIXEL_GRID_SIZE) {
+                    val idx = rowOffset + x
+                    val argb = pixels[idx]
+                    val r = (argb ushr 16) and 0xFF
+                    val g = (argb ushr 8) and 0xFF
+                    val b = argb and 0xFF
+                    val lum = 0.299f * r + 0.587f * g + 0.114f * b
+                    val bayer = when (yBit or (x and 1)) {
+                        0 -> -16f
+                        1 -> 16f
+                        2 -> 24f
+                        else -> -8f
+                    }
+                    val dithered = (lum + bayer * 0.65f).coerceIn(0f, 255f)
+                    pixels[idx] = when {
+                        dithered < 64f -> 0xFF000000.toInt()
+                        dithered < 128f -> 0xFF525252.toInt()
+                        dithered < 192f -> 0xFFB8B8B8.toInt()
+                        else -> 0xFFFFFFFF.toInt()
+                    }
+                }
+            }
+        }
+
+        tiny.setPixels(pixels, 0, PIXEL_GRID_SIZE, 0, 0, PIXEL_GRID_SIZE, PIXEL_GRID_SIZE)
+        val upscaled = Bitmap.createScaledBitmap(tiny, ICON_SIZE_PX, ICON_SIZE_PX, false)
+        tiny.recycle()
+        return upscaled
+    }
+
+    private fun renderFullBleedSquare(drawable: Drawable, sizePx: Int): Bitmap {
         val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        drawable.setBounds(0, 0, sizePx, sizePx)
-        drawable.draw(canvas)
+        canvas.drawColor(SOLID_ICON_BG)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && drawable is AdaptiveIconDrawable) {
+            drawable.background?.let { bg ->
+                bg.setBounds(0, 0, sizePx, sizePx)
+                bg.draw(canvas)
+            }
+            drawable.foreground?.let { fg ->
+                val scaledSize = (sizePx * 1.30f).toInt()
+                val offset = (sizePx - scaledSize) / 2
+                fg.setBounds(offset, offset, offset + scaledSize, offset + scaledSize)
+                fg.draw(canvas)
+            }
+        } else {
+            drawable.setBounds(0, 0, sizePx, sizePx)
+            drawable.draw(canvas)
+        }
         return bitmap
     }
 
@@ -534,7 +618,9 @@ class MainActivity : FlutterActivity() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 val pkg = intent?.data?.schemeSpecificPart
                 if (pkg != null) {
-                    iconMemoryCache.remove(pkg)
+                    for (style in ALL_ICON_STYLES) {
+                        iconMemoryCache.remove("${pkg}_$style")
+                    }
                     packageVersionCache.remove(pkg)
                 }
                 mainHandler.post {

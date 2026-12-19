@@ -14,14 +14,6 @@ class OmonTheme {
     return text.replaceAll('i', 'İ').toUpperCase();
   }
 
-  /// High-contrast grayscale color filter for brutalist monochrome app icons.
-  static const ColorFilter monochromeIconFilter = ColorFilter.matrix(<double>[
-    0.26575, 0.89400, 0.09025, 0, -32, //
-    0.26575, 0.89400, 0.09025, 0, -32, //
-    0.26575, 0.89400, 0.09025, 0, -32, //
-    0, 0, 0, 1, 0, //
-  ]);
-
   static ThemeData build({required Brightness brightness}) {
     final isDark = brightness == Brightness.dark;
 
@@ -34,7 +26,7 @@ class OmonTheme {
             onPrimaryContainer: Color(0xFF000000),
             secondary: Color(0xFFD4D4D4),
             onSecondary: Color(0xFF000000),
-            secondaryContainer: Color(0xFF1A1A1A),
+            secondaryContainer: Color(0xFF0A0A0A),
             onSecondaryContainer: Color(0xFFFFFFFF),
             tertiary: Color(0xFFA0A0A0),
             onTertiary: Color(0xFF000000),
@@ -44,12 +36,12 @@ class OmonTheme {
             onSurface: Color(0xFFFFFFFF),
             onSurfaceVariant: Color(0xFFA0A0A0),
             surfaceContainerLowest: Color(0xFF000000),
-            surfaceContainerLow: Color(0xFF0D0D0D),
-            surfaceContainer: Color(0xFF121212),
-            surfaceContainerHigh: Color(0xFF1A1A1A),
-            surfaceContainerHighest: Color(0xFF242424),
-            outline: Color(0xFF424242),
-            outlineVariant: Color(0xFF262626),
+            surfaceContainerLow: Color(0xFF000000),
+            surfaceContainer: Color(0xFF000000),
+            surfaceContainerHigh: Color(0xFF0A0A0A),
+            surfaceContainerHighest: Color(0xFF0A0A0A),
+            outline: Color(0xFF3A3A3A),
+            outlineVariant: Color(0xFF1F1F1F),
             inverseSurface: Color(0xFFFFFFFF),
             onInverseSurface: Color(0xFF000000),
             inversePrimary: Color(0xFF000000),
@@ -171,13 +163,14 @@ class OmonTheme {
       brightness: brightness,
       fontFamily: 'monospace',
       colorScheme: colorScheme,
-      scaffoldBackgroundColor: Colors.transparent,
+      scaffoldBackgroundColor: colorScheme.surface,
       canvasColor: colorScheme.surface,
       splashFactory: InkRipple.splashFactory,
       textTheme: textTheme,
       appBarTheme: AppBarTheme(
         backgroundColor: colorScheme.surface,
         foregroundColor: colorScheme.onSurface,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,

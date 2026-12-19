@@ -35,6 +35,7 @@ class LauncherController extends ChangeNotifier {
   final Map<String, ValueNotifier<Uint8List?>> _iconNotifiers =
       <String, ValueNotifier<Uint8List?>>{};
   final Set<String> _pendingIconLoads = <String>{};
+  int _iconLoadGeneration = 0;
 
   LauncherSettings _settings = const LauncherSettings();
   SystemInfo _systemInfo = const SystemInfo();
@@ -232,14 +233,15 @@ class LauncherController extends ChangeNotifier {
 
   Future<void> _preloadIconsProgressively() async {
     if (_disposed) return;
+    final generation = _iconLoadGeneration;
 
     final priority = <String>[
       ..._settings.dockPackages,
       ..._settings.homePackages,
       ..._recentApps.map((e) => e.packageName),
     ];
-    await _loadIconBatch(priority);
-    if (_disposed) return;
+    await _loadIconBatch(priority, generation: generation);
+    if (_disposed || generation != _iconLoadGeneration) return;
 
     final remaining = _allApps
         .map((e) => e.packageName)
@@ -248,16 +250,21 @@ class LauncherController extends ChangeNotifier {
 
     const batchSize = 16;
     for (var i = 0; i < remaining.length; i += batchSize) {
-      if (_disposed) return;
+      if (_disposed || generation != _iconLoadGeneration) return;
       final end = (i + batchSize < remaining.length)
           ? i + batchSize
           : remaining.length;
-      await _loadIconBatch(remaining.sublist(i, end));
+      await _loadIconBatch(remaining.sublist(i, end), generation: generation);
     }
   }
 
-  Future<void> _loadIconBatch(List<String> packages) async {
-    if (_disposed || packages.isEmpty) return;
+  Future<void> _loadIconBatch(
+    List<String> packages, {
+    required int generation,
+  }) async {
+    if (_disposed || packages.isEmpty || generation != _iconLoadGeneration) {
+      return;
+    }
 
     final toFetch = <String>[];
     final seen = <String>{};
@@ -272,10 +279,13 @@ class LauncherController extends ChangeNotifier {
     }
     if (toFetch.isEmpty) return;
 
+    final style = _settings.iconStyle.name;
     _pendingIconLoads.addAll(toFetch);
     try {
-      final loaded = await _service.getAppIcons(toFetch);
-      if (_disposed || loaded.isEmpty) return;
+      final loaded = await _service.getAppIcons(toFetch, style: style);
+      if (_disposed || generation != _iconLoadGeneration || loaded.isEmpty) {
+        return;
+      }
 
       // Update only individual icon ValueNotifiers (never global notifyListeners).
       for (final entry in loaded.entries) {
@@ -288,7 +298,9 @@ class LauncherController extends ChangeNotifier {
     } catch (_) {
       // Ignore individual icon load errors; monogram fallback remains clean.
     } finally {
-      _pendingIconLoads.removeAll(toFetch);
+      if (generation == _iconLoadGeneration) {
+        _pendingIconLoads.removeAll(toFetch);
+      }
     }
   }
 
@@ -375,14 +387,19 @@ class LauncherController extends ChangeNotifier {
   }
 
   Future<void> updateSettings(LauncherSettings next) async {
+    final previousIconStyle = _settings.iconStyle;
     _settings = next;
     _rebuildDerivedLists();
     notifyListeners();
+    if (next.iconStyle != previousIconStyle) {
+      _reloadIconsForStyleChange();
+    }
     await _persistSettings();
   }
 
   /// Resets all preferences to factory defaults, re-seeds dock apps, and persists.
   Future<void> resetSettings() async {
+    final previousIconStyle = _settings.iconStyle;
     const defaults = LauncherSettings();
     final seeded = _allApps.isNotEmpty
         ? _pickInitialDockPackages(_allApps, defaults.dockSlots)
@@ -393,7 +410,17 @@ class LauncherController extends ChangeNotifier {
     );
     _rebuildDerivedLists();
     notifyListeners();
+    if (_settings.iconStyle != previousIconStyle) {
+      _reloadIconsForStyleChange();
+    }
     await _persistSettings();
+  }
+
+  void _reloadIconsForStyleChange() {
+    _iconLoadGeneration++;
+    _icons.clear();
+    _pendingIconLoads.clear();
+    unawaited(_preloadIconsProgressively());
   }
 
   Future<void> _persistSettings() async {

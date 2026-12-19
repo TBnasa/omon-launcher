@@ -12,10 +12,13 @@ class _FakeNativeLauncherService extends NativeLauncherService {
   _FakeNativeLauncherService({
     this.installedApps = const <AppEntry>[],
     this.iconsByPackage = const <String, Uint8List>{},
+    this.iconsByStyleAndPackage = const <String, Map<String, Uint8List>>{},
   });
 
   final List<AppEntry> installedApps;
   final Map<String, Uint8List> iconsByPackage;
+  final Map<String, Map<String, Uint8List>> iconsByStyleAndPackage;
+  final List<String> requestedIconStyles = <String>[];
   String? savedPrefs;
 
   @override
@@ -30,10 +33,15 @@ class _FakeNativeLauncherService extends NativeLauncherService {
   Future<List<AppEntry>> getInstalledApps() async => installedApps;
 
   @override
-  Future<Map<String, Uint8List>> getAppIcons(List<String> packages) async {
+  Future<Map<String, Uint8List>> getAppIcons(
+    List<String> packages, {
+    String style = 'pixelMono',
+  }) async {
+    requestedIconStyles.add(style);
+    final source = iconsByStyleAndPackage[style] ?? iconsByPackage;
     return <String, Uint8List>{
       for (final pkg in packages)
-        if (iconsByPackage.containsKey(pkg)) pkg: iconsByPackage[pkg]!,
+        if (source.containsKey(pkg)) pkg: source[pkg]!,
     };
   }
 
@@ -126,6 +134,10 @@ void main() {
       expect(en.pinToDock, 'Pin to dock');
       expect(en.hiddenSnackbar('Camera'), 'Camera hidden');
       expect(en.sectionHiddenApps(3), 'Hidden Apps (3)');
+      expect(en.iconStyleTitle, 'Icon style');
+      expect(en.iconStylePixelMono, 'Pixel B&W');
+      expect(en.iconStylePixelColor, 'Pixel Color');
+      expect(en.iconStyleOriginal, 'Original');
       expect(en.formatDate(DateTime(2026, 12, 19)), 'SAT, DEC 19');
     });
 
@@ -137,6 +149,10 @@ void main() {
       expect(tr.pinToDock, 'Alt çubuğa sabitle');
       expect(tr.hiddenSnackbar('Kamera'), 'Kamera gizlendi');
       expect(tr.sectionHiddenApps(2), 'Gizli Uygulamalar (2)');
+      expect(tr.iconStyleTitle, 'Simge stili');
+      expect(tr.iconStylePixelMono, 'Piksel S/B');
+      expect(tr.iconStylePixelColor, 'Piksel Renkli');
+      expect(tr.iconStyleOriginal, 'Orijinal');
       expect(tr.formatDate(DateTime(2026, 12, 19)), 'CMT, 19 ARA');
     });
   });
@@ -146,8 +162,9 @@ void main() {
       const defaults = LauncherSettings();
       expect(defaults.locale, AppLocale.en);
       expect(defaults.themeMode, ThemeMode.dark);
-      expect(defaults.solidCanvas, isFalse);
+      expect(defaults.solidCanvas, isTrue);
       expect(defaults.wallpaperDim, 0.35);
+      expect(defaults.iconStyle, IconStyle.pixelMono);
       expect(defaults.monochromeIcons, isTrue);
       expect(defaults.showBorders, isTrue);
       expect(defaults.use24HourClock, isTrue);
@@ -203,9 +220,9 @@ void main() {
       const original = LauncherSettings(
         locale: AppLocale.tr,
         themeMode: ThemeMode.light,
-        solidCanvas: true,
+        solidCanvas: false,
         wallpaperDim: 0.72,
-        monochromeIcons: false,
+        iconStyle: IconStyle.pixelColor,
         showBorders: false,
         use24HourClock: false,
         showBattery: false,
@@ -233,8 +250,9 @@ void main() {
       final restored = LauncherSettings.decode(original.encode());
       expect(restored.locale, AppLocale.tr);
       expect(restored.themeMode, ThemeMode.light);
-      expect(restored.solidCanvas, isTrue);
+      expect(restored.solidCanvas, isFalse);
       expect(restored.wallpaperDim, closeTo(0.72, 1e-9));
+      expect(restored.iconStyle, IconStyle.pixelColor);
       expect(restored.monochromeIcons, isFalse);
       expect(restored.showBorders, isFalse);
       expect(restored.use24HourClock, isFalse);
@@ -259,6 +277,22 @@ void main() {
       expect(restored.hiddenPackages, <String>['com.bloat']);
       expect(restored.launchCounts['com.phone'], 7);
       expect(restored.dockInitialized, isTrue);
+    });
+
+    test('round-trips every IconStyle value and handles legacy monochromeIcons JSON', () {
+      for (final style in IconStyle.values) {
+        final encoded = LauncherSettings(iconStyle: style).encode();
+        final decoded = LauncherSettings.decode(encoded);
+        expect(decoded.iconStyle, style);
+      }
+
+      final legacyMono = LauncherSettings.decode('{"monochromeIcons":true}');
+      expect(legacyMono.iconStyle, IconStyle.pixelMono);
+      expect(legacyMono.solidCanvas, isTrue);
+
+      final legacyOriginal = LauncherSettings.decode('{"monochromeIcons":false}');
+      expect(legacyOriginal.iconStyle, IconStyle.original);
+      expect(legacyOriginal.monochromeIcons, isFalse);
     });
 
     test('falls back safely on null or corrupt JSON', () {
@@ -328,7 +362,9 @@ void main() {
       },
     );
 
-    test('switches locale and resets settings to English defaults', () async {
+    test('switches locale, reloads icons on iconStyle change, and resets to defaults', () async {
+      final monoBytes = Uint8List.fromList(<int>[10, 20, 30]);
+      final colorBytes = Uint8List.fromList(<int>[40, 50, 60]);
       final service = _FakeNativeLauncherService(
         installedApps: const <AppEntry>[
           AppEntry(
@@ -340,28 +376,53 @@ void main() {
             firstInstallTime: 0,
           ),
         ],
+        iconsByStyleAndPackage: <String, Map<String, Uint8List>>{
+          'pixelMono': <String, Uint8List>{'com.android.dialer': monoBytes},
+          'pixelColor': <String, Uint8List>{'com.android.dialer': colorBytes},
+        },
       );
 
       final controller = LauncherController(service: service);
+      final dialerIcon = controller.iconListenableFor('com.android.dialer');
+
       await controller.initialize();
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+
       expect(controller.strings.locale, AppLocale.en);
+      expect(controller.settings.solidCanvas, isTrue);
+      expect(controller.settings.iconStyle, IconStyle.pixelMono);
+      expect(dialerIcon.value, monoBytes);
+      expect(service.requestedIconStyles, contains('pixelMono'));
 
       await controller.updateSettings(
         controller.settings.copyWith(
           locale: AppLocale.tr,
-          solidCanvas: true,
+          solidCanvas: false,
+          iconStyle: IconStyle.pixelColor,
           drawerLayout: DrawerLayout.list,
         ),
       );
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+
       expect(controller.strings.locale, AppLocale.tr);
-      expect(controller.settings.solidCanvas, isTrue);
+      expect(controller.settings.solidCanvas, isFalse);
+      expect(controller.settings.iconStyle, IconStyle.pixelColor);
+      expect(dialerIcon.value, colorBytes);
+      expect(service.requestedIconStyles.last, 'pixelColor');
 
       await controller.resetSettings();
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+
       expect(controller.strings.locale, AppLocale.en);
       expect(controller.settings.themeMode, ThemeMode.dark);
-      expect(controller.settings.solidCanvas, isFalse);
+      expect(controller.settings.solidCanvas, isTrue);
+      expect(controller.settings.iconStyle, IconStyle.pixelMono);
       expect(controller.settings.drawerLayout, DrawerLayout.grid);
       expect(controller.settings.dockPackages, <String>['com.android.dialer']);
+      expect(dialerIcon.value, monoBytes);
       expect(service.savedPrefs, isNotNull);
 
       controller.dispose();

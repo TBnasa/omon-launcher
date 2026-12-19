@@ -11,7 +11,6 @@ class AppIconTile extends StatelessWidget {
     super.key,
     required this.app,
     required this.iconListenable,
-    required this.monochromeIcons,
     required this.showBorders,
     required this.onTap,
     required this.onLongPress,
@@ -23,7 +22,6 @@ class AppIconTile extends StatelessWidget {
 
   final AppEntry app;
   final ValueListenable<Uint8List?> iconListenable;
-  final bool monochromeIcons;
   final bool showBorders;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
@@ -80,7 +78,6 @@ class AppIconTile extends StatelessWidget {
                 label: app.label,
                 iconListenable: iconListenable,
                 size: iconSize,
-                monochrome: monochromeIcons,
                 showBorder: showBorders,
                 overWallpaper: overWallpaper,
                 useDarkForeground: useDarkForeground,
@@ -107,14 +104,15 @@ class AppIconTile extends StatelessWidget {
 }
 
 /// Reusable 90-degree square icon frame backed by an isolated ValueListenable.
+/// Renders nearest-neighbor pixel-art bitmaps generated natively by Kotlin.
 class SharpAppIcon extends StatelessWidget {
   const SharpAppIcon({
     super.key,
     required this.label,
     required this.iconListenable,
     required this.size,
-    required this.monochrome,
     required this.showBorder,
+    this.monochrome = false,
     this.overWallpaper = false,
     this.useDarkForeground = false,
   });
@@ -122,8 +120,10 @@ class SharpAppIcon extends StatelessWidget {
   final String label;
   final ValueListenable<Uint8List?> iconListenable;
   final double size;
-  final bool monochrome;
   final bool showBorder;
+
+  /// Legacy compatibility flag; native Kotlin engine handles pixel-art styling.
+  final bool monochrome;
   final bool overWallpaper;
   final bool useDarkForeground;
 
@@ -133,13 +133,13 @@ class SharpAppIcon extends StatelessWidget {
     final frameBg = overWallpaper
         ? (useDarkForeground
               ? const Color(0xD8FFFFFF)
-              : const Color(0xCC0D0D0D))
-        : colorScheme.surfaceContainerLow;
+              : const Color(0xCC000000))
+        : colorScheme.surface;
     final borderColor = overWallpaper
         ? (useDarkForeground
               ? const Color(0x99000000)
               : const Color(0x88FFFFFF))
-        : colorScheme.onSurface.withValues(alpha: 0.32);
+        : colorScheme.onSurface.withValues(alpha: 0.36);
 
     return Container(
       width: size,
@@ -178,24 +178,16 @@ class SharpAppIcon extends StatelessWidget {
             );
           }
 
-          final Widget image = Image.memory(
+          return Image.memory(
             bytes,
             width: size,
             height: size,
-            cacheWidth: 112,
-            cacheHeight: 112,
+            cacheWidth: 108,
+            cacheHeight: 108,
             fit: BoxFit.cover,
             gaplessPlayback: true,
-            filterQuality: FilterQuality.low,
+            filterQuality: FilterQuality.none,
           );
-
-          if (monochrome) {
-            return ColorFiltered(
-              colorFilter: OmonTheme.monochromeIconFilter,
-              child: image,
-            );
-          }
-          return image;
         },
       ),
     );

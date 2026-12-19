@@ -160,15 +160,39 @@ class SettingsScreen extends StatelessWidget {
                             },
                           ),
                           const _HairlineDivider(),
-                          _BrutalistToggleRow(
-                            title: strings.monochromeIconsTitle,
-                            subtitle: strings.monochromeIconsSubtitle,
-                            value: settings.monochromeIcons,
-                            onChanged: (value) {
-                              controller.updateSettings(
-                                settings.copyWith(monochromeIcons: value),
-                              );
-                            },
+                          _ControlGroup(
+                            label: strings.iconStyleTitle,
+                            child: _BrutalistSegmentedControl<IconStyle>(
+                              value: settings.iconStyle,
+                              options: <_SegmentOption<IconStyle>>[
+                                _SegmentOption<IconStyle>(
+                                  value: IconStyle.pixelMono,
+                                  label: _upper(
+                                    strings.iconStylePixelMono,
+                                    locale,
+                                  ),
+                                ),
+                                _SegmentOption<IconStyle>(
+                                  value: IconStyle.pixelColor,
+                                  label: _upper(
+                                    strings.iconStylePixelColor,
+                                    locale,
+                                  ),
+                                ),
+                                _SegmentOption<IconStyle>(
+                                  value: IconStyle.original,
+                                  label: _upper(
+                                    strings.iconStyleOriginal,
+                                    locale,
+                                  ),
+                                ),
+                              ],
+                              onChanged: (style) {
+                                controller.updateSettings(
+                                  settings.copyWith(iconStyle: style),
+                                );
+                              },
+                            ),
                           ),
                           const _HairlineDivider(),
                           _BrutalistToggleRow(
@@ -476,7 +500,6 @@ class SettingsScreen extends StatelessWidget {
                               ]
                             : _buildHiddenAppRows(
                                 hiddenApps: hiddenApps,
-                                monochromeIcons: settings.monochromeIcons,
                                 unhideLabel: _upper(strings.unhide, locale),
                               ),
                       ),
@@ -552,7 +575,6 @@ class SettingsScreen extends StatelessWidget {
 
   List<Widget> _buildHiddenAppRows({
     required List<AppEntry> hiddenApps,
-    required bool monochromeIcons,
     required String unhideLabel,
   }) {
     final rows = <Widget>[];
@@ -565,7 +587,6 @@ class SettingsScreen extends StatelessWidget {
         _HiddenAppRow(
           app: app,
           controller: controller,
-          monochromeIcons: monochromeIcons,
           unhideLabel: unhideLabel,
           onUnhide: () => controller.toggleHiddenApp(app.packageName),
         ),
@@ -639,9 +660,7 @@ class _DefaultLauncherBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final bgColor = isDefault
-        ? colorScheme.surface
-        : colorScheme.surfaceContainerLow;
+    final bgColor = colorScheme.surface;
 
     return Container(
       decoration: BoxDecoration(
@@ -1213,14 +1232,12 @@ class _HiddenAppRow extends StatelessWidget {
   const _HiddenAppRow({
     required this.app,
     required this.controller,
-    required this.monochromeIcons,
     required this.unhideLabel,
     required this.onUnhide,
   });
 
   final AppEntry app;
   final LauncherController controller;
-  final bool monochromeIcons;
   final String unhideLabel;
   final VoidCallback onUnhide;
 
@@ -1242,18 +1259,12 @@ class _HiddenAppRow extends StatelessWidget {
                   iconBytes,
                   width: 34,
                   height: 34,
-                  cacheWidth: 112,
-                  cacheHeight: 112,
+                  cacheWidth: 108,
+                  cacheHeight: 108,
                   fit: BoxFit.cover,
                   gaplessPlayback: true,
-                  filterQuality: FilterQuality.low,
+                  filterQuality: FilterQuality.none,
                 );
-                if (monochromeIcons) {
-                  iconWidget = ColorFiltered(
-                    colorFilter: OmonTheme.monochromeIconFilter,
-                    child: iconWidget,
-                  );
-                }
               } else {
                 final initial = app.label.isNotEmpty
                     ? app.label[0].toUpperCase()
@@ -1270,7 +1281,7 @@ class _HiddenAppRow extends StatelessWidget {
                 width: 36,
                 height: 36,
                 decoration: BoxDecoration(
-                  color: colorScheme.surfaceContainerLow,
+                  color: colorScheme.surface,
                   borderRadius: BorderRadius.zero,
                   border: Border.all(
                     color: colorScheme.onSurface,
