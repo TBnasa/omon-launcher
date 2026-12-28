@@ -166,7 +166,9 @@ class OmonTheme {
       colorScheme: colorScheme,
       scaffoldBackgroundColor: colorScheme.surface,
       canvasColor: colorScheme.surface,
-      splashFactory: InkRipple.splashFactory,
+      splashFactory: NoSplash.splashFactory,
+      highlightColor: colorScheme.onSurface.withValues(alpha: 0.14),
+      hoverColor: colorScheme.onSurface.withValues(alpha: 0.08),
       textTheme: textTheme,
       appBarTheme: AppBarTheme(
         backgroundColor: colorScheme.surface,

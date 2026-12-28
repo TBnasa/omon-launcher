@@ -32,12 +32,12 @@ flutter analyze
 flutter test
 ```
 
-### Build Release APK (ARM64)
+### Build Release APK (ARM64, Stripped & Shrunk)
 ```bash
-flutter build apk --release --target-platform android-arm64
+flutter build apk --release --target-platform android-arm64 --obfuscate --split-debug-info=build/debug-info --extra-gen-snapshot-options=--strip
 ```
 
-The release APK is generated at `build/app/outputs/flutter-apk/app-release.apk`.
+The release APK is generated at `build/app/outputs/flutter-apk/app-release.apk` (~7.4 MB for ARM64). R8 shrinking, resource trimming, Dart symbol stripping, and compressed native libraries (`useLegacyPackaging = true`) minimize the APK download size.
 
 ## Privacy
 

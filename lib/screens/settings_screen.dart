@@ -1369,10 +1369,9 @@ class _HiddenAppRow extends StatelessWidget {
                   iconBytes,
                   width: 34,
                   height: 34,
-                  cacheWidth: 120,
-                  cacheHeight: 120,
                   fit: BoxFit.cover,
                   gaplessPlayback: true,
+                  excludeFromSemantics: true,
                   filterQuality: FilterQuality.none,
                 );
               } else {

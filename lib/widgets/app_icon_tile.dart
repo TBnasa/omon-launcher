@@ -186,10 +186,9 @@ class SharpAppIcon extends StatelessWidget {
             bytes,
             width: size,
             height: size,
-            cacheWidth: 120,
-            cacheHeight: 120,
             fit: BoxFit.cover,
             gaplessPlayback: true,
+            excludeFromSemantics: true,
             filterQuality: FilterQuality.none,
           );
         },

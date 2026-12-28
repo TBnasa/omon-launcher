@@ -59,8 +59,11 @@ class MainActivity : FlutterActivity() {
 
     private var methodChannel: MethodChannel? = null
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val ioExecutor = Executors.newFixedThreadPool(3)
-    private val iconMemoryCache = LruCache<String, ByteArray>(256)
+    private val ioExecutor = Executors.newFixedThreadPool(2)
+    // Hard 2 MiB in-memory icon cache ceiling (pixel-art PNGs are typically <1.5 KB each).
+    private val iconMemoryCache = object : LruCache<String, ByteArray>(2 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: ByteArray): Int = value.size
+    }
     private val packageVersionCache = ConcurrentHashMap<String, Long>()
     private var packageReceiver: BroadcastReceiver? = null
     private var wallpaperColorsListener: WallpaperManager.OnColorsChangedListener? = null
