@@ -40,8 +40,10 @@ class _AppDrawerSheetState extends State<AppDrawerSheet> {
   final ScrollController _scrollController = ScrollController();
   String _query = '';
   String? _activeScrubLetter;
-  bool _dragStartedAtTop = false;
   bool _draggingDrawerDown = false;
+  double _drawerPullAccum = 0;
+  DateTime? _lastPullTime;
+  double _estimatedPullVelocity = 0;
 
   void _dismissKeyboard() {
     if (widget.searchFocusNode.hasFocus) {
@@ -279,29 +281,60 @@ class _AppDrawerSheetState extends State<AppDrawerSheet> {
                               if (notification is ScrollStartNotification) {
                                 if (notification.dragDetails != null) {
                                   _dismissKeyboard();
-                                  _dragStartedAtTop =
-                                      _scrollController.hasClients &&
-                                      _scrollController.offset <= 0.5;
-                                } else {
-                                  _dragStartedAtTop = false;
                                 }
+                                _draggingDrawerDown = false;
+                                _drawerPullAccum = 0;
+                                _estimatedPullVelocity = 0;
+                                _lastPullTime = null;
                               } else if (notification
                                       is OverscrollNotification &&
-                                  notification.dragDetails != null) {
+                                  notification.dragDetails != null &&
+                                  notification.overscroll < 0 &&
+                                  _scrollController.hasClients &&
+                                  _scrollController.offset <= 1.0) {
                                 _dismissKeyboard();
-                                if (_dragStartedAtTop &&
-                                    notification.overscroll < -6 &&
-                                    _scrollController.offset <= 0.5) {
-                                  _draggingDrawerDown = true;
-                                  widget.onDragUpdate(-notification.overscroll);
+                                final delta = -notification.overscroll;
+                                final now = DateTime.now();
+                                if (_lastPullTime != null) {
+                                  final dtMs = now
+                                      .difference(_lastPullTime!)
+                                      .inMilliseconds;
+                                  if (dtMs > 0) {
+                                    _estimatedPullVelocity =
+                                        (delta / dtMs) * 1000.0;
+                                  }
                                 }
+                                _lastPullTime = now;
+                                _draggingDrawerDown = true;
+                                _drawerPullAccum += delta;
+                                widget.onDragUpdate(delta);
+                              } else if (notification
+                                      is ScrollUpdateNotification &&
+                                  _draggingDrawerDown &&
+                                  _scrollController.hasClients &&
+                                  _scrollController.offset > 2.0) {
+                                // User reversed direction back into the app list.
+                                _draggingDrawerDown = false;
+                                _drawerPullAccum = 0;
+                                _estimatedPullVelocity = 0;
+                                _lastPullTime = null;
+                                widget.onDragEnd(-1000);
                               } else if (notification
                                   is ScrollEndNotification) {
-                                _dragStartedAtTop = false;
                                 if (_draggingDrawerDown) {
+                                  final releaseVelocity =
+                                      _drawerPullAccum > 90
+                                      ? _estimatedPullVelocity.clamp(
+                                          600.0,
+                                          4000.0,
+                                        )
+                                      : _estimatedPullVelocity;
                                   _draggingDrawerDown = false;
+                                  _drawerPullAccum = 0;
+                                  _estimatedPullVelocity = 0;
+                                  _lastPullTime = null;
                                   _dismissKeyboard();
-                                  widget.onDragEnd(0);
+                                  widget.onDragEnd(releaseVelocity);
                                 }
                               }
                               return false;

@@ -231,7 +231,7 @@ class _HomeScreenState extends State<HomeScreen>
       }
       return;
     }
-    final next = (_drawerController.value - (dy / (screenHeight * 0.52)))
+    final next = (_drawerController.value - (dy / (screenHeight * 0.45)))
         .clamp(0.0, 1.0);
     _drawerController.value = next;
   }
@@ -267,7 +267,7 @@ class _HomeScreenState extends State<HomeScreen>
 
   void _handleDrawerDragEnd(double velocity) {
     _dismissKeyboard();
-    if (velocity > 550 || (_drawerController.value < 0.72 && velocity >= -500)) {
+    if (velocity > 350 || (_drawerController.value < 0.84 && velocity >= -400)) {
       _closeDrawer();
     } else {
       _openDrawer(focusSearch: false, allowAutoFocus: false);
