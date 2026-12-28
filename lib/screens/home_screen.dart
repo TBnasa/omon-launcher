@@ -31,10 +31,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _drawerController;
-  late final Animation<double> _homeFadeAnimation;
-  late final Animation<double> _homeScaleAnimation;
   late final Animation<Offset> _drawerSlideAnimation;
-  late final Animation<double> _drawerFadeAnimation;
 
   // Threshold notifiers flip only once per open/close crossing (never per frame).
   final ValueNotifier<bool> _drawerVisible = ValueNotifier<bool>(false);
@@ -67,43 +64,25 @@ class _HomeScreenState extends State<HomeScreen>
       reverseDuration: const Duration(milliseconds: 200),
     )..addListener(_syncDrawerThresholds);
 
-    _homeFadeAnimation = Tween<double>(begin: 1.0, end: 0.0).animate(
-      CurvedAnimation(
-        parent: _drawerController,
-        curve: const Interval(0.0, 0.72, curve: Curves.easeOut),
-      ),
-    );
-    _homeScaleAnimation = Tween<double>(begin: 1.0, end: 0.965).animate(
-      CurvedAnimation(parent: _drawerController, curve: Curves.easeOut),
-    );
     _drawerSlideAnimation = Tween<Offset>(
-      begin: const Offset(0, 0.14),
+      begin: const Offset(0, 1.0),
       end: Offset.zero,
     ).animate(
       CurvedAnimation(parent: _drawerController, curve: Curves.easeOutCubic),
     );
-    _drawerFadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _drawerController,
-        curve: const Interval(0.0, 0.75, curve: Curves.easeOut),
-      ),
-    );
 
-    // Pre-built GPU-composited drawer subtree; never reconstructed on drag ticks.
+    // Pure GPU SlideTransition (no full-screen FadeTransition saveLayer overhead).
     _cachedDrawerTransition = SlideTransition(
       position: _drawerSlideAnimation,
-      child: FadeTransition(
-        opacity: _drawerFadeAnimation,
-        child: RepaintBoundary(
-          child: AppDrawerSheet(
-            controller: widget.controller,
-            searchFocusNode: _searchFocusNode,
-            searchController: _searchController,
-            onRequestClose: _closeDrawer,
-            onOpenSettings: _openSettings,
-            onDragUpdate: _handleDrawerDragUpdate,
-            onDragEnd: _handleDrawerDragEnd,
-          ),
+      child: RepaintBoundary(
+        child: AppDrawerSheet(
+          controller: widget.controller,
+          searchFocusNode: _searchFocusNode,
+          searchController: _searchController,
+          onRequestClose: _closeDrawer,
+          onOpenSettings: _openSettings,
+          onDragUpdate: _handleDrawerDragUpdate,
+          onDragEnd: _handleDrawerDragEnd,
         ),
       ),
     );
@@ -231,7 +210,7 @@ class _HomeScreenState extends State<HomeScreen>
       }
       return;
     }
-    final next = (_drawerController.value - (dy / (screenHeight * 0.45)))
+    final next = (_drawerController.value - (dy / (screenHeight * 0.85)))
         .clamp(0.0, 1.0);
     _drawerController.value = next;
   }
@@ -260,7 +239,7 @@ class _HomeScreenState extends State<HomeScreen>
   void _handleDrawerDragUpdate(double dy) {
     _dismissKeyboard();
     final screenHeight = MediaQuery.sizeOf(context).height;
-    final next = (_drawerController.value - (dy / (screenHeight * 0.55)))
+    final next = (_drawerController.value - (dy / (screenHeight * 0.85)))
         .clamp(0.0, 1.0);
     _drawerController.value = next;
   }
@@ -553,14 +532,6 @@ class _HomeScreenState extends State<HomeScreen>
           ),
         );
 
-        final Widget animatedHome = FadeTransition(
-          opacity: _homeFadeAnimation,
-          child: ScaleTransition(
-            scale: _homeScaleAnimation,
-            child: homeContent,
-          ),
-        );
-
         return PopScope(
           canPop: false,
           onPopInvokedWithResult: (didPop, _) {
@@ -610,21 +581,18 @@ class _HomeScreenState extends State<HomeScreen>
                   // Wallpaper dim scrim (only when not on solid monochrome canvas).
                   if (!settings.solidCanvas && settings.wallpaperDim > 0.0)
                     IgnorePointer(
-                      child: FadeTransition(
-                        opacity: _homeFadeAnimation,
-                        child: ColoredBox(
-                          color: (useDarkForeground
-                                  ? const Color(0xFFFFFFFF)
-                                  : const Color(0xFF000000))
-                              .withValues(alpha: settings.wallpaperDim),
-                        ),
+                      child: ColoredBox(
+                        color: (useDarkForeground
+                                ? const Color(0xFFFFFFFF)
+                                : const Color(0xFF000000))
+                            .withValues(alpha: settings.wallpaperDim),
                       ),
                     ),
 
-                  // Home surface (GPU-composited fade + scale, zero rebuilds on drag).
+                  // Home surface (stays crisp underneath with zero saveLayer opacity cost).
                   ValueListenableBuilder<bool>(
                     valueListenable: _homePointerBlocked,
-                    child: animatedHome,
+                    child: homeContent,
                     builder: (context, blocked, child) {
                       return IgnorePointer(ignoring: blocked, child: child);
                     },
