@@ -84,6 +84,7 @@ class AppStrings {
   // Core UI & Drawer
   String get appTitle => 'Omon Launcher';
   String get searchApps => _isTr ? 'Uygulama ara' : 'Search apps';
+  String get allApps => _isTr ? 'Tüm uygulamalar' : 'All apps';
   String get frequentApps => _isTr ? 'Sık kullanılanlar' : 'Frequent apps';
   String get noAppsToShow =>
       _isTr ? 'Gösterilecek uygulama yok' : 'No apps to show';
@@ -151,6 +152,7 @@ class AppStrings {
   String get iconStylePixelMono => _isTr ? 'Piksel S/B' : 'Pixel B&W';
   String get iconStylePixelColor => _isTr ? 'Piksel Renkli' : 'Pixel Color';
   String get iconStyleOriginal => _isTr ? 'Orijinal' : 'Original';
+  String get pixelGridTitle => _isTr ? 'Piksel çözünürlüğü' : 'Pixel grid';
   String get monochromeIconsTitle =>
       _isTr ? 'Monokrom simgeler' : 'Monochrome icons';
   String get monochromeIconsSubtitle => _isTr

@@ -3,10 +3,12 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:omon_launcher/l10n/app_strings.dart';
+import 'package:omon_launcher/main.dart';
 import 'package:omon_launcher/models/app_entry.dart';
 import 'package:omon_launcher/models/launcher_settings.dart';
 import 'package:omon_launcher/services/native_launcher_service.dart';
 import 'package:omon_launcher/state/launcher_controller.dart';
+import 'package:omon_launcher/theme/omon_theme.dart';
 
 class _FakeNativeLauncherService extends NativeLauncherService {
   _FakeNativeLauncherService({
@@ -19,6 +21,7 @@ class _FakeNativeLauncherService extends NativeLauncherService {
   final Map<String, Uint8List> iconsByPackage;
   final Map<String, Map<String, Uint8List>> iconsByStyleAndPackage;
   final List<String> requestedIconStyles = <String>[];
+  final List<int> requestedGridSizes = <int>[];
   String? savedPrefs;
 
   @override
@@ -36,8 +39,10 @@ class _FakeNativeLauncherService extends NativeLauncherService {
   Future<Map<String, Uint8List>> getAppIcons(
     List<String> packages, {
     String style = 'pixelMono',
+    int gridSize = 20,
   }) async {
     requestedIconStyles.add(style);
+    requestedGridSizes.add(gridSize);
     final source = iconsByStyleAndPackage[style] ?? iconsByPackage;
     return <String, Uint8List>{
       for (final pkg in packages)
@@ -138,6 +143,8 @@ void main() {
       expect(en.iconStylePixelMono, 'Pixel B&W');
       expect(en.iconStylePixelColor, 'Pixel Color');
       expect(en.iconStyleOriginal, 'Original');
+      expect(en.pixelGridTitle, 'Pixel grid');
+      expect(en.allApps, 'All apps');
       expect(en.formatDate(DateTime(2026, 12, 19)), 'SAT, DEC 19');
     });
 
@@ -153,7 +160,15 @@ void main() {
       expect(tr.iconStylePixelMono, 'Piksel S/B');
       expect(tr.iconStylePixelColor, 'Piksel Renkli');
       expect(tr.iconStyleOriginal, 'Orijinal');
+      expect(tr.pixelGridTitle, 'Piksel çözünürlüğü');
+      expect(tr.allApps, 'Tüm uygulamalar');
       expect(tr.formatDate(DateTime(2026, 12, 19)), 'CMT, 19 ARA');
+    });
+
+    test('OmonTheme.upper handles Turkish dotted and dotless I cleanly', () {
+      expect(OmonTheme.upper('settings'), 'SETTINGS');
+      expect(OmonTheme.upper('ayarları', turkish: true), 'AYARLARI');
+      expect(OmonTheme.upper('simge stili', turkish: true), 'SİMGE STİLİ');
     });
   });
 
@@ -165,6 +180,7 @@ void main() {
       expect(defaults.solidCanvas, isTrue);
       expect(defaults.wallpaperDim, 0.35);
       expect(defaults.iconStyle, IconStyle.pixelMono);
+      expect(defaults.pixelGridSize, 20);
       expect(defaults.monochromeIcons, isTrue);
       expect(defaults.showBorders, isTrue);
       expect(defaults.use24HourClock, isTrue);
@@ -210,10 +226,20 @@ void main() {
         wallpaperDim: 1.5,
         dockSlots: 9,
         drawerColumns: 1,
+        pixelGridSize: 99,
       );
       expect(clamped.wallpaperDim, 0.85);
       expect(clamped.dockSlots, 5);
       expect(clamped.drawerColumns, 3);
+      expect(clamped.pixelGridSize, 20);
+      expect(
+        const LauncherSettings().copyWith(pixelGridSize: 16).pixelGridSize,
+        16,
+      );
+      expect(
+        const LauncherSettings().copyWith(pixelGridSize: 24).pixelGridSize,
+        24,
+      );
     });
 
     test('round-trips JSON faithfully with all fields', () {
@@ -223,6 +249,7 @@ void main() {
         solidCanvas: false,
         wallpaperDim: 0.72,
         iconStyle: IconStyle.pixelColor,
+        pixelGridSize: 24,
         showBorders: false,
         use24HourClock: false,
         showBattery: false,
@@ -253,6 +280,7 @@ void main() {
       expect(restored.solidCanvas, isFalse);
       expect(restored.wallpaperDim, closeTo(0.72, 1e-9));
       expect(restored.iconStyle, IconStyle.pixelColor);
+      expect(restored.pixelGridSize, 24);
       expect(restored.monochromeIcons, isFalse);
       expect(restored.showBorders, isFalse);
       expect(restored.use24HourClock, isFalse);
@@ -394,12 +422,14 @@ void main() {
       expect(controller.settings.iconStyle, IconStyle.pixelMono);
       expect(dialerIcon.value, monoBytes);
       expect(service.requestedIconStyles, contains('pixelMono'));
+      expect(service.requestedGridSizes.last, 20);
 
       await controller.updateSettings(
         controller.settings.copyWith(
           locale: AppLocale.tr,
           solidCanvas: false,
           iconStyle: IconStyle.pixelColor,
+          pixelGridSize: 16,
           drawerLayout: DrawerLayout.list,
         ),
       );
@@ -409,8 +439,20 @@ void main() {
       expect(controller.strings.locale, AppLocale.tr);
       expect(controller.settings.solidCanvas, isFalse);
       expect(controller.settings.iconStyle, IconStyle.pixelColor);
+      expect(controller.settings.pixelGridSize, 16);
       expect(dialerIcon.value, colorBytes);
       expect(service.requestedIconStyles.last, 'pixelColor');
+      expect(service.requestedGridSizes.last, 16);
+
+      // Changing only pixelGridSize triggers an in-place icon reload.
+      final callsBeforeGridChange = service.requestedGridSizes.length;
+      await controller.updateSettings(
+        controller.settings.copyWith(pixelGridSize: 24),
+      );
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      expect(service.requestedGridSizes.length, callsBeforeGridChange + 1);
+      expect(service.requestedGridSizes.last, 24);
 
       await controller.resetSettings();
       await Future<void>.delayed(Duration.zero);
@@ -420,11 +462,81 @@ void main() {
       expect(controller.settings.themeMode, ThemeMode.dark);
       expect(controller.settings.solidCanvas, isTrue);
       expect(controller.settings.iconStyle, IconStyle.pixelMono);
+      expect(controller.settings.pixelGridSize, 20);
       expect(controller.settings.drawerLayout, DrawerLayout.grid);
       expect(controller.settings.dockPackages, <String>['com.android.dialer']);
       expect(dialerIcon.value, monoBytes);
       expect(service.savedPrefs, isNotNull);
 
+      controller.dispose();
+    });
+  });
+
+  group('Widget smoke tests', () {
+    testWidgets('renders pure black home screen, opens drawer without autofocus, and toggles Settings', (
+      tester,
+    ) async {
+      final service = _FakeNativeLauncherService(
+        installedApps: const <AppEntry>[
+          AppEntry(
+            packageName: 'com.android.dialer',
+            activityName: 'Main',
+            label: 'Phone',
+            isSystemApp: true,
+            isAdaptiveIcon: true,
+            firstInstallTime: 0,
+          ),
+          AppEntry(
+            packageName: 'com.android.settings',
+            activityName: 'Main',
+            label: 'Settings',
+            isSystemApp: true,
+            isAdaptiveIcon: true,
+            firstInstallTime: 0,
+          ),
+        ],
+      );
+      final controller = LauncherController(service: service);
+      await controller.initialize();
+      await tester.pumpWidget(OmonLauncherApp(controller: controller));
+      await tester.pumpAndSettle();
+
+      // Home screen renders English search bar on pure black canvas.
+      expect(find.text('SEARCH APPS'), findsWidgets);
+      final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
+      expect(scaffold.backgroundColor, const Color(0xFF000000));
+
+      // Open drawer via swipe-up chevron and verify TextField is NOT focused.
+      await tester.tap(find.byIcon(Icons.keyboard_arrow_up_sharp));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      expect(find.text('[2]'), findsOneWidget);
+      final textField = tester.widget<TextField>(find.byType(TextField));
+      expect(textField.autofocus, isFalse);
+      expect(textField.focusNode?.hasFocus, isFalse);
+
+      // Open Settings via tune icon in drawer and confirm English pixel grid options render.
+      await tester.tap(find.byIcon(Icons.tune_sharp).last);
+      await tester.pumpAndSettle();
+      expect(find.text('SETTINGS'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('PIXEL B&W'), 200);
+      expect(find.text('PIXEL B&W'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('16PX'), 120);
+      expect(find.text('16PX'), findsOneWidget);
+      expect(find.text('20PX'), findsOneWidget);
+      expect(find.text('24PX'), findsOneWidget);
+
+      // Scroll back up to Language and switch to Turkish live inside Settings.
+      await tester.scrollUntilVisible(find.text('TÜRKÇE'), -200);
+      await tester.tap(find.text('TÜRKÇE'));
+      await tester.pumpAndSettle();
+      expect(find.text('AYARLAR'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('PİKSEL S/B'), 200);
+      expect(find.text('PİKSEL S/B'), findsOneWidget);
+
+      // Unmount tree before disposing controller.
+      await tester.pumpWidget(const SizedBox.shrink());
       controller.dispose();
     });
   });

@@ -280,9 +280,14 @@ class LauncherController extends ChangeNotifier {
     if (toFetch.isEmpty) return;
 
     final style = _settings.iconStyle.name;
+    final gridSize = _settings.pixelGridSize;
     _pendingIconLoads.addAll(toFetch);
     try {
-      final loaded = await _service.getAppIcons(toFetch, style: style);
+      final loaded = await _service.getAppIcons(
+        toFetch,
+        style: style,
+        gridSize: gridSize,
+      );
       if (_disposed || generation != _iconLoadGeneration || loaded.isEmpty) {
         return;
       }
@@ -387,11 +392,13 @@ class LauncherController extends ChangeNotifier {
   }
 
   Future<void> updateSettings(LauncherSettings next) async {
-    final previousIconStyle = _settings.iconStyle;
+    final iconsChanged =
+        next.iconStyle != _settings.iconStyle ||
+        next.pixelGridSize != _settings.pixelGridSize;
     _settings = next;
     _rebuildDerivedLists();
     notifyListeners();
-    if (next.iconStyle != previousIconStyle) {
+    if (iconsChanged) {
       _reloadIconsForStyleChange();
     }
     await _persistSettings();
@@ -400,6 +407,7 @@ class LauncherController extends ChangeNotifier {
   /// Resets all preferences to factory defaults, re-seeds dock apps, and persists.
   Future<void> resetSettings() async {
     final previousIconStyle = _settings.iconStyle;
+    final previousGridSize = _settings.pixelGridSize;
     const defaults = LauncherSettings();
     final seeded = _allApps.isNotEmpty
         ? _pickInitialDockPackages(_allApps, defaults.dockSlots)
@@ -410,7 +418,8 @@ class LauncherController extends ChangeNotifier {
     );
     _rebuildDerivedLists();
     notifyListeners();
-    if (_settings.iconStyle != previousIconStyle) {
+    if (_settings.iconStyle != previousIconStyle ||
+        _settings.pixelGridSize != previousGridSize) {
       _reloadIconsForStyleChange();
     }
     await _persistSettings();

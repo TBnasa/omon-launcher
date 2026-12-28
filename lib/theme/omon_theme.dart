@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Monochrome brutalist theme definition for Omon Launcher.
@@ -8,10 +9,10 @@ class OmonTheme {
   static const double borderWidth = 1.5;
   static const double thinBorderWidth = 1.0;
 
-  /// Uppercases [text] while preserving Turkish dotted capital `İ` when needed.
+  /// Uppercases [text] while preserving Turkish dotted `İ` and dotless `I`.
   static String upper(String text, {bool turkish = false}) {
     if (!turkish) return text.toUpperCase();
-    return text.replaceAll('i', 'İ').toUpperCase();
+    return text.replaceAll('i', 'İ').replaceAll('ı', 'I').toUpperCase();
   }
 
   static ThemeData build({required Brightness brightness}) {
@@ -174,6 +175,14 @@ class OmonTheme {
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
+        systemOverlayStyle: SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          systemNavigationBarColor: Colors.transparent,
+          statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+          systemNavigationBarIconBrightness: isDark
+              ? Brightness.light
+              : Brightness.dark,
+        ),
         titleTextStyle: textTheme.titleLarge,
         shape: Border(
           bottom: BorderSide(

@@ -195,6 +195,25 @@ class SettingsScreen extends StatelessWidget {
                             ),
                           ),
                           const _HairlineDivider(),
+                          _ControlGroup(
+                            label: strings.pixelGridTitle,
+                            enabled: settings.iconStyle != IconStyle.original,
+                            child: _BrutalistSegmentedControl<int>(
+                              value: settings.pixelGridSize,
+                              enabled: settings.iconStyle != IconStyle.original,
+                              options: const <_SegmentOption<int>>[
+                                _SegmentOption<int>(value: 16, label: '16PX'),
+                                _SegmentOption<int>(value: 20, label: '20PX'),
+                                _SegmentOption<int>(value: 24, label: '24PX'),
+                              ],
+                              onChanged: (gridSize) {
+                                controller.updateSettings(
+                                  settings.copyWith(pixelGridSize: gridSize),
+                                );
+                              },
+                            ),
+                          ),
+                          const _HairlineDivider(),
                           _BrutalistToggleRow(
                             title: strings.showBordersTitle,
                             subtitle: strings.showBordersSubtitle,
@@ -632,12 +651,9 @@ class SettingsScreen extends StatelessWidget {
     };
   }
 
-  /// Locale-aware uppercase transform so Turkish dotted/dotless I stays sharp.
+  /// Locale-aware uppercase transform delegated to [OmonTheme.upper].
   static String _upper(String input, AppLocale locale) {
-    if (locale == AppLocale.tr) {
-      return input.replaceAll('i', 'İ').replaceAll('ı', 'I').toUpperCase();
-    }
-    return input.toUpperCase();
+    return OmonTheme.upper(input, turkish: locale == AppLocale.tr);
   }
 }
 
@@ -1259,8 +1275,8 @@ class _HiddenAppRow extends StatelessWidget {
                   iconBytes,
                   width: 34,
                   height: 34,
-                  cacheWidth: 108,
-                  cacheHeight: 108,
+                  cacheWidth: 120,
+                  cacheHeight: 120,
                   fit: BoxFit.cover,
                   gaplessPlayback: true,
                   filterQuality: FilterQuality.none,

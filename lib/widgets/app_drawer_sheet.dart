@@ -125,9 +125,19 @@ class _AppDrawerSheetState extends State<AppDrawerSheet> {
             : const <AppEntry>[];
 
         final recentRowExtent = iconSize + 18 + (22 * textScale);
+        // Header (top 10 + ~16*textScale + bottom 6) + recent grid (bottom 8) + divider (9)
+        // + all-apps header (top 10 + ~16*textScale + bottom 4).
+        final allAppsHeaderHeight = 14.0 + (16.0 * textScale);
         final recentHeaderOffset = recent.isNotEmpty
-            ? (recentRowExtent + 44.0)
-            : 0.0;
+            ? (32.0 +
+                  (16.0 * textScale) +
+                  recentRowExtent +
+                  17.0 +
+                  allAppsHeaderHeight)
+            : allAppsHeaderHeight;
+        final appCountBadge = trimmedQuery.isEmpty
+            ? '[${filtered.length}]'
+            : '[${filtered.length}/${allVisible.length}]';
 
         final availableLetters = <String>[];
         if (trimmedQuery.isEmpty && settings.showAlphabetIndex) {
@@ -365,6 +375,45 @@ class _AppDrawerSheetState extends State<AppDrawerSheet> {
                                     ),
                                   ),
                                 ],
+                                SliverToBoxAdapter(
+                                  child: Padding(
+                                    padding: EdgeInsets.fromLTRB(
+                                      16,
+                                      10,
+                                      showIndexRail ? 32 : 16,
+                                      4,
+                                    ),
+                                    child: Row(
+                                      children: <Widget>[
+                                        Expanded(
+                                          child: Text(
+                                            OmonTheme.upper(
+                                              strings.allApps,
+                                              turkish: isTr,
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: textTheme.labelSmall
+                                                ?.copyWith(
+                                                  color: colorScheme
+                                                      .onSurfaceVariant,
+                                                  letterSpacing: 1.2,
+                                                ),
+                                          ),
+                                        ),
+                                        Text(
+                                          appCountBadge,
+                                          style: textTheme.labelSmall?.copyWith(
+                                            color: colorScheme.onSurfaceVariant,
+                                            fontFeatures: const <FontFeature>[
+                                              FontFeature.tabularFigures(),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
                                 if (isList)
                                   SliverPadding(
                                     padding: EdgeInsets.fromLTRB(
@@ -408,7 +457,7 @@ class _AppDrawerSheetState extends State<AppDrawerSheet> {
                                   SliverPadding(
                                     padding: EdgeInsets.fromLTRB(
                                       12,
-                                      8,
+                                      4,
                                       showIndexRail ? 30 : 12,
                                       media.viewInsets.bottom +
                                           media.padding.bottom +

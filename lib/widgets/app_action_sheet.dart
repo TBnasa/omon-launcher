@@ -52,8 +52,7 @@ Future<void> showAppActionSheet({
                       app.packageName,
                     ),
                     size: 44,
-                    monochrome: settings.monochromeIcons,
-                    showBorder: true,
+                    showBorder: settings.showBorders,
                   ),
                   const SizedBox(width: 14),
                   Expanded(

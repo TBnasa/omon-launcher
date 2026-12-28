@@ -47,11 +47,16 @@ class NativeLauncherService {
   Future<Map<String, Uint8List>> getAppIcons(
     List<String> packages, {
     String style = 'pixelMono',
+    int gridSize = 20,
   }) async {
     if (packages.isEmpty) return const <String, Uint8List>{};
     final result = await _channel.invokeMethod<Map<Object?, Object?>>(
       'getAppIcons',
-      <String, Object>{'packages': packages, 'style': style},
+      <String, Object>{
+        'packages': packages,
+        'style': style,
+        'gridSize': gridSize,
+      },
     );
     if (result == null) return const <String, Uint8List>{};
     final icons = <String, Uint8List>{};

@@ -26,6 +26,7 @@ class LauncherSettings {
     this.solidCanvas = true,
     this.wallpaperDim = 0.35,
     this.iconStyle = IconStyle.pixelMono,
+    this.pixelGridSize = 20,
     this.showBorders = true,
     this.use24HourClock = true,
     this.showBattery = true,
@@ -55,6 +56,7 @@ class LauncherSettings {
   final bool solidCanvas;
   final double wallpaperDim;
   final IconStyle iconStyle;
+  final int pixelGridSize;
   final bool showBorders;
   final bool use24HourClock;
   final bool showBattery;
@@ -96,6 +98,7 @@ class LauncherSettings {
     bool? solidCanvas,
     double? wallpaperDim,
     IconStyle? iconStyle,
+    int? pixelGridSize,
     bool? showBorders,
     bool? use24HourClock,
     bool? showBattery,
@@ -125,6 +128,7 @@ class LauncherSettings {
       solidCanvas: solidCanvas ?? this.solidCanvas,
       wallpaperDim: (wallpaperDim ?? this.wallpaperDim).clamp(0.0, 0.85),
       iconStyle: iconStyle ?? this.iconStyle,
+      pixelGridSize: _normalizeGridSize(pixelGridSize ?? this.pixelGridSize),
       showBorders: showBorders ?? this.showBorders,
       use24HourClock: use24HourClock ?? this.use24HourClock,
       showBattery: showBattery ?? this.showBattery,
@@ -157,6 +161,7 @@ class LauncherSettings {
       'solidCanvas': solidCanvas,
       'wallpaperDim': wallpaperDim,
       'iconStyle': iconStyle.name,
+      'pixelGridSize': pixelGridSize,
       'showBorders': showBorders,
       'use24HourClock': use24HourClock,
       'showBattery': showBattery,
@@ -258,6 +263,9 @@ class LauncherSettings {
         wallpaperDim: ((decoded['wallpaperDim'] as num?)?.toDouble() ?? 0.35)
             .clamp(0.0, 0.85),
         iconStyle: iconStyle,
+        pixelGridSize: _normalizeGridSize(
+          (decoded['pixelGridSize'] as num?)?.toInt(),
+        ),
         showBorders: (decoded['showBorders'] as bool?) ?? true,
         use24HourClock: (decoded['use24HourClock'] as bool?) ?? true,
         showBattery: (decoded['showBattery'] as bool?) ?? true,
@@ -299,6 +307,14 @@ class LauncherSettings {
       if (value.name == rawName) return value;
     }
     return fallback;
+  }
+
+  static int _normalizeGridSize(int? raw) {
+    return switch (raw) {
+      16 => 16,
+      24 => 24,
+      _ => 20,
+    };
   }
 
   static List<String> _stringList(Object? value) {

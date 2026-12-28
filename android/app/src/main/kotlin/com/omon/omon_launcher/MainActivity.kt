@@ -43,13 +43,15 @@ class MainActivity : FlutterActivity() {
         private const val CHANNEL = "com.omon.launcher/native"
         private const val PREFS_NAME = "omon_launcher_prefs"
         private const val KEY_STATE_JSON = "launcher_state_json"
-        private const val ICON_SIZE_PX = 108
-        private const val PIXEL_GRID_SIZE = 18
+        private const val ICON_SIZE_PX = 120
+        private const val DEFAULT_PIXEL_GRID_SIZE = 20
+        private const val ICON_CACHE_DIR_NAME = "app_icons_v3"
         private const val STYLE_PIXEL_MONO = "pixelMono"
         private const val STYLE_PIXEL_COLOR = "pixelColor"
         private const val STYLE_ORIGINAL = "original"
         private const val SOLID_ICON_BG = 0xFF0D0D0D.toInt()
         private val ALL_ICON_STYLES = arrayOf(STYLE_PIXEL_MONO, STYLE_PIXEL_COLOR, STYLE_ORIGINAL)
+        private val ALL_GRID_SIZES = intArrayOf(16, 20, 24)
     }
 
     private var methodChannel: MethodChannel? = null
@@ -71,6 +73,7 @@ class MainActivity : FlutterActivity() {
         }
         registerPackageReceiver()
         registerWallpaperListener()
+        ioExecutor.execute { cleanupLegacyIconCaches() }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -122,10 +125,11 @@ class MainActivity : FlutterActivity() {
             "getAppIcons" -> {
                 val packages = call.argument<List<String>>("packages") ?: emptyList()
                 val style = normalizeIconStyle(call.argument<String>("style"))
+                val gridSize = normalizeGridSize(call.argument<Int>("gridSize"))
                 ioExecutor.execute {
                     val icons = HashMap<String, ByteArray>(packages.size)
                     for (pkg in packages) {
-                        val bytes = loadIconBytes(pkg, style)
+                        val bytes = loadIconBytes(pkg, style, gridSize)
                         if (bytes != null) {
                             icons[pkg] = bytes
                         }
@@ -219,7 +223,7 @@ class MainActivity : FlutterActivity() {
 
     private fun getOrCreateIconCacheDir(): File {
         iconCacheDir?.let { return it }
-        val dir = File(cacheDir, "app_icons_v2")
+        val dir = File(cacheDir, ICON_CACHE_DIR_NAME)
         if (!dir.exists()) {
             dir.mkdirs()
         }
@@ -227,11 +231,31 @@ class MainActivity : FlutterActivity() {
         return dir
     }
 
+    private fun cleanupLegacyIconCaches() {
+        for (legacyName in arrayOf("app_icons", "app_icons_v2")) {
+            val legacyDir = File(cacheDir, legacyName)
+            if (legacyDir.exists()) {
+                try {
+                    legacyDir.deleteRecursively()
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
+
     private fun normalizeIconStyle(raw: String?): String {
         return when (raw) {
             STYLE_PIXEL_COLOR -> STYLE_PIXEL_COLOR
             STYLE_ORIGINAL -> STYLE_ORIGINAL
             else -> STYLE_PIXEL_MONO
+        }
+    }
+
+    private fun normalizeGridSize(raw: Int?): Int {
+        return when (raw) {
+            16 -> 16
+            24 -> 24
+            else -> DEFAULT_PIXEL_GRID_SIZE
         }
     }
 
@@ -307,13 +331,13 @@ class MainActivity : FlutterActivity() {
         return stamp
     }
 
-    private fun loadIconBytes(packageName: String, style: String): ByteArray? {
-        val memKey = "${packageName}_$style"
+    private fun loadIconBytes(packageName: String, style: String, gridSize: Int): ByteArray? {
+        val memKey = "${packageName}_${style}_$gridSize"
         iconMemoryCache.get(memKey)?.let { return it }
 
         val dir = getOrCreateIconCacheDir()
         val versionStamp = resolveVersionStamp(packageName)
-        val cacheFile = File(dir, "${packageName}_${versionStamp}_$style.png")
+        val cacheFile = File(dir, "${packageName}_${versionStamp}_${style}_$gridSize.png")
         if (cacheFile.exists() && cacheFile.length() > 0) {
             try {
                 val bytes = cacheFile.readBytes()
@@ -330,7 +354,7 @@ class MainActivity : FlutterActivity() {
             return null
         }
 
-        val bitmap = renderStyledIcon(drawable, style)
+        val bitmap = renderStyledIcon(drawable, style, gridSize)
         val out = ByteArrayOutputStream(8192)
         bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
         val bytes = out.toByteArray()
@@ -347,22 +371,23 @@ class MainActivity : FlutterActivity() {
 
     /**
      * Renders an app drawable onto a full-bleed 90-degree sharp square [ICON_SIZE_PX] bitmap
-     * and applies the requested pixel-art quantization pipeline.
+     * and applies clean, flat-friendly pixel-art quantization without noisy checkerboard dithering.
      */
-    private fun renderStyledIcon(drawable: Drawable, style: String): Bitmap {
+    private fun renderStyledIcon(drawable: Drawable, style: String, gridSize: Int): Bitmap {
         val fullSquare = renderFullBleedSquare(drawable, ICON_SIZE_PX)
         if (style == STYLE_ORIGINAL) {
             return fullSquare
         }
 
-        val tiny = Bitmap.createScaledBitmap(fullSquare, PIXEL_GRID_SIZE, PIXEL_GRID_SIZE, true)
+        val tiny = Bitmap.createScaledBitmap(fullSquare, gridSize, gridSize, true)
         fullSquare.recycle()
 
-        val pixelCount = PIXEL_GRID_SIZE * PIXEL_GRID_SIZE
+        val pixelCount = gridSize * gridSize
         val pixels = IntArray(pixelCount)
-        tiny.getPixels(pixels, 0, PIXEL_GRID_SIZE, 0, 0, PIXEL_GRID_SIZE, PIXEL_GRID_SIZE)
+        tiny.getPixels(pixels, 0, gridSize, 0, 0, gridSize, gridSize)
 
         if (style == STYLE_PIXEL_COLOR) {
+            // Clean 4-level/channel retro color palette without dot-grid noise on flat fills.
             for (i in 0 until pixelCount) {
                 val argb = pixels[i]
                 val r = (argb ushr 16) and 0xFF
@@ -374,35 +399,23 @@ class MainActivity : FlutterActivity() {
                 pixels[i] = (0xFF shl 24) or (qr shl 16) or (qg shl 8) or qb
             }
         } else {
-            // 2x2 Bayer ordered dither quantized to 4 brutalist monochrome levels.
-            for (y in 0 until PIXEL_GRID_SIZE) {
-                val rowOffset = y * PIXEL_GRID_SIZE
-                val yBit = (y and 1) shl 1
-                for (x in 0 until PIXEL_GRID_SIZE) {
-                    val idx = rowOffset + x
-                    val argb = pixels[idx]
-                    val r = (argb ushr 16) and 0xFF
-                    val g = (argb ushr 8) and 0xFF
-                    val b = argb and 0xFF
-                    val lum = 0.299f * r + 0.587f * g + 0.114f * b
-                    val bayer = when (yBit or (x and 1)) {
-                        0 -> -16f
-                        1 -> 16f
-                        2 -> 24f
-                        else -> -8f
-                    }
-                    val dithered = (lum + bayer * 0.65f).coerceIn(0f, 255f)
-                    pixels[idx] = when {
-                        dithered < 64f -> 0xFF000000.toInt()
-                        dithered < 128f -> 0xFF525252.toInt()
-                        dithered < 192f -> 0xFFB8B8B8.toInt()
-                        else -> 0xFFFFFFFF.toInt()
-                    }
+            // Crisp 4-tone brutalist monochrome mapping (pure solid fills, zero checkerboard static).
+            for (i in 0 until pixelCount) {
+                val argb = pixels[i]
+                val r = (argb ushr 16) and 0xFF
+                val g = (argb ushr 8) and 0xFF
+                val b = argb and 0xFF
+                val lum = 0.299f * r + 0.587f * g + 0.114f * b
+                pixels[i] = when {
+                    lum < 58f -> 0xFF000000.toInt()
+                    lum < 126f -> 0xFF4D4D4D.toInt()
+                    lum < 204f -> 0xFFB0B0B0.toInt()
+                    else -> 0xFFFFFFFF.toInt()
                 }
             }
         }
 
-        tiny.setPixels(pixels, 0, PIXEL_GRID_SIZE, 0, 0, PIXEL_GRID_SIZE, PIXEL_GRID_SIZE)
+        tiny.setPixels(pixels, 0, gridSize, 0, 0, gridSize, gridSize)
         val upscaled = Bitmap.createScaledBitmap(tiny, ICON_SIZE_PX, ICON_SIZE_PX, false)
         tiny.recycle()
         return upscaled
@@ -419,7 +432,8 @@ class MainActivity : FlutterActivity() {
                 bg.draw(canvas)
             }
             drawable.foreground?.let { fg ->
-                val scaledSize = (sizePx * 1.30f).toInt()
+                // 1.18x keeps foreground bold while preventing logos from clipping the sharp frame.
+                val scaledSize = (sizePx * 1.18f).toInt()
                 val offset = (sizePx - scaledSize) / 2
                 fg.setBounds(offset, offset, offset + scaledSize, offset + scaledSize)
                 fg.draw(canvas)
@@ -619,7 +633,9 @@ class MainActivity : FlutterActivity() {
                 val pkg = intent?.data?.schemeSpecificPart
                 if (pkg != null) {
                     for (style in ALL_ICON_STYLES) {
-                        iconMemoryCache.remove("${pkg}_$style")
+                        for (grid in ALL_GRID_SIZES) {
+                            iconMemoryCache.remove("${pkg}_${style}_$grid")
+                        }
                     }
                     packageVersionCache.remove(pkg)
                 }
