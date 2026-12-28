@@ -14,9 +14,22 @@ Future<void> showAppActionSheet({
 }) {
   final isDock = controller.isPinnedToDock(app.packageName);
   final isHome = controller.isPinnedToHome(app.packageName);
+  final canMoveDockLeft = isDock && controller.canMoveInDock(app.packageName, -1);
+  final canMoveDockRight = isDock && controller.canMoveInDock(app.packageName, 1);
+  final canMoveHomeLeft = isHome && controller.canMoveOnHome(app.packageName, -1);
+  final canMoveHomeRight = isHome && controller.canMoveOnHome(app.packageName, 1);
+  final launchCount = controller.launchCountFor(app.packageName);
+  final displayName = controller.displayLabelFor(app);
   final settings = controller.settings;
   final strings = controller.strings;
   final isTr = settings.locale == AppLocale.tr;
+  final metaParts = <String>[
+    OmonTheme.upper(
+      app.isSystemApp ? strings.systemAppTag : strings.userAppTag,
+      turkish: isTr,
+    ),
+    if (launchCount > 0) strings.openedCount(launchCount),
+  ];
 
   return showModalBottomSheet<void>(
     context: context,
@@ -47,7 +60,7 @@ Future<void> showAppActionSheet({
               child: Row(
                 children: <Widget>[
                   SharpAppIcon(
-                    label: app.label,
+                    label: displayName,
                     iconListenable: controller.iconListenableFor(
                       app.packageName,
                     ),
@@ -60,7 +73,7 @@ Future<void> showAppActionSheet({
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
                         Text(
-                          OmonTheme.upper(app.label, turkish: isTr),
+                          OmonTheme.upper(displayName, turkish: isTr),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: textTheme.titleMedium,
@@ -74,6 +87,18 @@ Future<void> showAppActionSheet({
                             color: colorScheme.onSurfaceVariant,
                           ),
                         ),
+                        const SizedBox(height: 3),
+                        Text(
+                          metaParts.join(' // '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.labelSmall?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                            fontFeatures: const <FontFeature>[
+                              FontFeature.tabularFigures(),
+                            ],
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -81,6 +106,38 @@ Future<void> showAppActionSheet({
               ),
             ),
             Container(height: 1, color: colorScheme.onSurface),
+            if (isDock && (canMoveDockLeft || canMoveDockRight))
+              _ReorderRow(
+                label: OmonTheme.upper(strings.pinToDock, turkish: isTr),
+                leftLabel: OmonTheme.upper(strings.moveLeft, turkish: isTr),
+                rightLabel: OmonTheme.upper(strings.moveRight, turkish: isTr),
+                canLeft: canMoveDockLeft,
+                canRight: canMoveDockRight,
+                onLeft: () {
+                  Navigator.of(sheetContext).pop();
+                  controller.moveInDock(app.packageName, -1);
+                },
+                onRight: () {
+                  Navigator.of(sheetContext).pop();
+                  controller.moveInDock(app.packageName, 1);
+                },
+              ),
+            if (isHome && (canMoveHomeLeft || canMoveHomeRight))
+              _ReorderRow(
+                label: OmonTheme.upper(strings.pinToHome, turkish: isTr),
+                leftLabel: OmonTheme.upper(strings.moveLeft, turkish: isTr),
+                rightLabel: OmonTheme.upper(strings.moveRight, turkish: isTr),
+                canLeft: canMoveHomeLeft,
+                canRight: canMoveHomeRight,
+                onLeft: () {
+                  Navigator.of(sheetContext).pop();
+                  controller.moveOnHome(app.packageName, -1);
+                },
+                onRight: () {
+                  Navigator.of(sheetContext).pop();
+                  controller.moveOnHome(app.packageName, 1);
+                },
+              ),
             _BrutalistSheetAction(
               icon: isDock ? Icons.push_pin_sharp : Icons.push_pin_outlined,
               label: OmonTheme.upper(
@@ -104,6 +161,18 @@ Future<void> showAppActionSheet({
               },
             ),
             _BrutalistSheetAction(
+              icon: Icons.edit_sharp,
+              label: OmonTheme.upper(strings.renameApp, turkish: isTr),
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                _showRenameDialog(
+                  context: context,
+                  controller: controller,
+                  app: app,
+                );
+              },
+            ),
+            _BrutalistSheetAction(
               icon: Icons.visibility_off_sharp,
               label: OmonTheme.upper(strings.hideApp, turkish: isTr),
               onTap: () {
@@ -113,7 +182,7 @@ Future<void> showAppActionSheet({
                 messenger?.hideCurrentSnackBar();
                 messenger?.showSnackBar(
                   SnackBar(
-                    content: Text(strings.hiddenSnackbar(app.label)),
+                    content: Text(strings.hiddenSnackbar(displayName)),
                     action: SnackBarAction(
                       label: OmonTheme.upper(strings.undo, turkish: isTr),
                       onPressed: () {
@@ -147,6 +216,208 @@ Future<void> showAppActionSheet({
       );
     },
   );
+}
+
+Future<void> _showRenameDialog({
+  required BuildContext context,
+  required LauncherController controller,
+  required AppEntry app,
+}) async {
+  final strings = controller.strings;
+  final isTr = controller.settings.locale == AppLocale.tr;
+  final existing = controller.customLabelFor(app.packageName);
+  final textController = TextEditingController(text: existing ?? app.label);
+
+  await showDialog<void>(
+    context: context,
+    builder: (dialogContext) {
+      final colorScheme = Theme.of(dialogContext).colorScheme;
+      final textTheme = Theme.of(dialogContext).textTheme;
+      return AlertDialog(
+        title: Text(
+          OmonTheme.upper(strings.renameApp, turkish: isTr),
+          style: textTheme.titleMedium,
+        ),
+        content: TextField(
+          controller: textController,
+          autofocus: true,
+          maxLength: 32,
+          cursorColor: colorScheme.onSurface,
+          cursorRadius: Radius.zero,
+          style: textTheme.bodyLarge,
+          decoration: InputDecoration(
+            hintText: strings.customLabelHint,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.zero,
+              borderSide: BorderSide(
+                color: colorScheme.onSurface,
+                width: OmonTheme.borderWidth,
+              ),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.zero,
+              borderSide: BorderSide(
+                color: colorScheme.outline,
+                width: OmonTheme.thinBorderWidth,
+              ),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.zero,
+              borderSide: BorderSide(
+                color: colorScheme.onSurface,
+                width: OmonTheme.borderWidth,
+              ),
+            ),
+          ),
+          onSubmitted: (value) {
+            controller.setCustomLabel(
+              app.packageName,
+              value.trim() == app.label ? null : value,
+            );
+            Navigator.of(dialogContext).pop();
+          },
+        ),
+        actions: <Widget>[
+          if (existing != null)
+            TextButton(
+              onPressed: () {
+                controller.setCustomLabel(app.packageName, null);
+                Navigator.of(dialogContext).pop();
+              },
+              child: Text(OmonTheme.upper(strings.resetName, turkish: isTr)),
+            ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(OmonTheme.upper(strings.cancel, turkish: isTr)),
+          ),
+          FilledButton(
+            onPressed: () {
+              final next = textController.text.trim();
+              controller.setCustomLabel(
+                app.packageName,
+                next == app.label ? null : next,
+              );
+              Navigator.of(dialogContext).pop();
+            },
+            child: Text(OmonTheme.upper(strings.save, turkish: isTr)),
+          ),
+        ],
+      );
+    },
+  );
+  textController.dispose();
+}
+
+class _ReorderRow extends StatelessWidget {
+  const _ReorderRow({
+    required this.label,
+    required this.leftLabel,
+    required this.rightLabel,
+    required this.canLeft,
+    required this.canRight,
+    required this.onLeft,
+    required this.onRight,
+  });
+
+  final String label;
+  final String leftLabel;
+  final String rightLabel;
+  final bool canLeft;
+  final bool canRight;
+  final VoidCallback onLeft;
+  final VoidCallback onRight;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    return Container(
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(color: colorScheme.outlineVariant, width: 1),
+        ),
+      ),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: InkWell(
+              borderRadius: BorderRadius.zero,
+              onTap: canLeft ? onLeft : null,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: <Widget>[
+                    Icon(
+                      Icons.arrow_back_sharp,
+                      size: 18,
+                      color: canLeft
+                          ? colorScheme.onSurface
+                          : colorScheme.outline,
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        leftLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.labelLarge?.copyWith(
+                          color: canLeft
+                              ? colorScheme.onSurface
+                              : colorScheme.outline,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Container(width: 1, height: 44, color: colorScheme.outlineVariant),
+          Expanded(
+            child: InkWell(
+              borderRadius: BorderRadius.zero,
+              onTap: canRight ? onRight : null,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: <Widget>[
+                    Flexible(
+                      child: Text(
+                        rightLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.labelLarge?.copyWith(
+                          color: canRight
+                              ? colorScheme.onSurface
+                              : colorScheme.outline,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Icon(
+                      Icons.arrow_forward_sharp,
+                      size: 18,
+                      color: canRight
+                          ? colorScheme.onSurface
+                          : colorScheme.outline,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _BrutalistSheetAction extends StatelessWidget {

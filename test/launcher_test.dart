@@ -113,6 +113,7 @@ void main() {
     test('matches case-insensitively across English and Turkish folding', () {
       expect(settingsApp.matchesQuery('ayar'), isTrue);
       expect(settingsApp.matchesQuery('settings'), isTrue);
+      expect(settingsApp.matchesQuery('sys', customLabel: 'System Panel'), isTrue);
       expect(photoApp.matchesQuery('fotograflar'), isTrue);
       expect(photoApp.matchesQuery('FOTOĞ'), isTrue);
       expect(bankApp.matchesQuery('is bankasi'), isTrue);
@@ -186,6 +187,11 @@ void main() {
       expect(defaults.use24HourClock, isTrue);
       expect(defaults.showBattery, isTrue);
       expect(defaults.showAtAGlance, isTrue);
+      expect(defaults.showSystemStats, isFalse);
+      expect(defaults.showQuickNote, isFalse);
+      expect(defaults.quickNote, '');
+      expect(defaults.drawerSortOrder, DrawerSortOrder.alphabetical);
+      expect(defaults.customLabels, isEmpty);
       expect(defaults.showSearchPill, isTrue);
       expect(defaults.showHomeLabels, isTrue);
       expect(defaults.showDock, isTrue);
@@ -254,6 +260,9 @@ void main() {
         use24HourClock: false,
         showBattery: false,
         showAtAGlance: false,
+        showSystemStats: true,
+        showQuickNote: true,
+        quickNote: 'Read chapter 4',
         showSearchPill: false,
         showHomeLabels: false,
         showDock: false,
@@ -261,6 +270,7 @@ void main() {
         doubleTapAction: GestureAction.settings,
         swipeDownAction: GestureAction.none,
         drawerLayout: DrawerLayout.list,
+        drawerSortOrder: DrawerSortOrder.mostUsed,
         drawerColumns: 3,
         iconSizePreset: IconSizePreset.large,
         showDrawerLabels: false,
@@ -271,6 +281,7 @@ void main() {
         homePackages: <String>['com.notes'],
         hiddenPackages: <String>['com.bloat'],
         launchCounts: <String, int>{'com.phone': 7},
+        customLabels: <String, String>{'com.notes': 'JOT'},
         dockInitialized: true,
       );
 
@@ -286,6 +297,10 @@ void main() {
       expect(restored.use24HourClock, isFalse);
       expect(restored.showBattery, isFalse);
       expect(restored.showAtAGlance, isFalse);
+      expect(restored.showSystemStats, isTrue);
+      expect(restored.showQuickNote, isTrue);
+      expect(restored.quickNote, 'Read chapter 4');
+      expect(restored.showSearchPill, isFalse);
       expect(restored.showSearchPill, isFalse);
       expect(restored.showHomeLabels, isFalse);
       expect(restored.showDock, isFalse);
@@ -293,6 +308,7 @@ void main() {
       expect(restored.doubleTapAction, GestureAction.settings);
       expect(restored.swipeDownAction, GestureAction.none);
       expect(restored.drawerLayout, DrawerLayout.list);
+      expect(restored.drawerSortOrder, DrawerSortOrder.mostUsed);
       expect(restored.drawerColumns, 3);
       expect(restored.iconSizePreset, IconSizePreset.large);
       expect(restored.resolvedIconSize, 60.0);
@@ -304,6 +320,7 @@ void main() {
       expect(restored.homePackages, <String>['com.notes']);
       expect(restored.hiddenPackages, <String>['com.bloat']);
       expect(restored.launchCounts['com.phone'], 7);
+      expect(restored.customLabels['com.notes'], 'JOT');
       expect(restored.dockInitialized, isTrue);
     });
 
@@ -467,6 +484,70 @@ void main() {
       expect(controller.settings.dockPackages, <String>['com.android.dialer']);
       expect(dialerIcon.value, monoBytes);
       expect(service.savedPrefs, isNotNull);
+
+      controller.dispose();
+    });
+
+    test('supports custom labels, dock reorder, sorting, quick note, and JSON backup', () async {
+      final service = _FakeNativeLauncherService(
+        installedApps: const <AppEntry>[
+          AppEntry(
+            packageName: 'com.app.alpha',
+            activityName: 'Main',
+            label: 'Alpha',
+            isSystemApp: false,
+            isAdaptiveIcon: true,
+            firstInstallTime: 100,
+          ),
+          AppEntry(
+            packageName: 'com.app.beta',
+            activityName: 'Main',
+            label: 'Beta',
+            isSystemApp: false,
+            isAdaptiveIcon: true,
+            firstInstallTime: 300,
+          ),
+          AppEntry(
+            packageName: 'com.app.gamma',
+            activityName: 'Main',
+            label: 'Gamma',
+            isSystemApp: false,
+            isAdaptiveIcon: true,
+            firstInstallTime: 200,
+          ),
+        ],
+      );
+      final controller = LauncherController(service: service);
+      await controller.initialize();
+
+      // Reorder dock apps.
+      expect(controller.settings.dockPackages.first, 'com.app.alpha');
+      await controller.moveInDock('com.app.alpha', 1);
+      expect(controller.settings.dockPackages[1], 'com.app.alpha');
+
+      // Rename and verify display label + alphabetical re-sort.
+      await controller.setCustomLabel('com.app.gamma', 'AAA');
+      expect(controller.visibleDrawerApps.first.packageName, 'com.app.gamma');
+      expect(
+        controller.displayLabelFor(controller.visibleDrawerApps.first),
+        'AAA',
+      );
+
+      // Sort by newest install time.
+      await controller.updateSettings(
+        controller.settings.copyWith(drawerSortOrder: DrawerSortOrder.newest),
+      );
+      expect(controller.visibleDrawerApps.first.packageName, 'com.app.beta');
+
+      // Focus note + JSON export/import round-trip.
+      await controller.setQuickNote('Ship v1.1');
+      final backup = controller.exportSettingsJson();
+      await controller.resetSettings();
+      expect(controller.settings.quickNote, '');
+      expect(await controller.importSettingsJson('not json'), isFalse);
+      expect(await controller.importSettingsJson(backup), isTrue);
+      expect(controller.settings.quickNote, 'Ship v1.1');
+      expect(controller.customLabelFor('com.app.gamma'), 'AAA');
 
       controller.dispose();
     });

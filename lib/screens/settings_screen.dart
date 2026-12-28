@@ -1,5 +1,4 @@
-import 'dart:typed_data';
-
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_strings.dart';
@@ -274,6 +273,28 @@ class SettingsScreen extends StatelessWidget {
                           ),
                           const _HairlineDivider(),
                           _BrutalistToggleRow(
+                            title: strings.systemStatsTitle,
+                            subtitle: strings.systemStatsSubtitle,
+                            value: settings.showSystemStats,
+                            onChanged: (value) {
+                              controller.updateSettings(
+                                settings.copyWith(showSystemStats: value),
+                              );
+                            },
+                          ),
+                          const _HairlineDivider(),
+                          _BrutalistToggleRow(
+                            title: strings.quickNoteTitle,
+                            subtitle: strings.quickNoteSubtitle,
+                            value: settings.showQuickNote,
+                            onChanged: (value) {
+                              controller.updateSettings(
+                                settings.copyWith(showQuickNote: value),
+                              );
+                            },
+                          ),
+                          const _HairlineDivider(),
+                          _BrutalistToggleRow(
                             title: strings.searchBarTitle,
                             subtitle: strings.searchBarSubtitle,
                             value: settings.showSearchPill,
@@ -393,6 +414,32 @@ class SettingsScreen extends StatelessWidget {
                               onChanged: (layout) {
                                 controller.updateSettings(
                                   settings.copyWith(drawerLayout: layout),
+                                );
+                              },
+                            ),
+                          ),
+                          const _HairlineDivider(),
+                          _ControlGroup(
+                            label: strings.drawerSortTitle,
+                            child: _BrutalistSegmentedControl<DrawerSortOrder>(
+                              value: settings.drawerSortOrder,
+                              options: <_SegmentOption<DrawerSortOrder>>[
+                                _SegmentOption<DrawerSortOrder>(
+                                  value: DrawerSortOrder.alphabetical,
+                                  label: _upper(strings.sortAlpha, locale),
+                                ),
+                                _SegmentOption<DrawerSortOrder>(
+                                  value: DrawerSortOrder.mostUsed,
+                                  label: _upper(strings.sortMostUsed, locale),
+                                ),
+                                _SegmentOption<DrawerSortOrder>(
+                                  value: DrawerSortOrder.newest,
+                                  label: _upper(strings.sortNewest, locale),
+                                ),
+                              ],
+                              onChanged: (order) {
+                                controller.updateSettings(
+                                  settings.copyWith(drawerSortOrder: order),
                                 );
                               },
                             ),
@@ -533,6 +580,20 @@ class SettingsScreen extends StatelessWidget {
                       _BrutalistBlock(
                         children: <Widget>[
                           _BrutalistActionRow(
+                            icon: Icons.copy_sharp,
+                            title: strings.exportBackupTitle,
+                            subtitle: strings.exportBackupSubtitle,
+                            onTap: () => _handleExportBackup(context),
+                          ),
+                          const _HairlineDivider(),
+                          _BrutalistActionRow(
+                            icon: Icons.content_paste_sharp,
+                            title: strings.importBackupTitle,
+                            subtitle: strings.importBackupSubtitle,
+                            onTap: () => _handleImportBackup(context),
+                          ),
+                          const _HairlineDivider(),
+                          _BrutalistActionRow(
                             icon: Icons.restart_alt_sharp,
                             title: strings.resetSettingsTitle,
                             subtitle: strings.resetSettingsSubtitle,
@@ -612,6 +673,39 @@ class SettingsScreen extends StatelessWidget {
       );
     }
     return rows;
+  }
+
+  Future<void> _handleExportBackup(BuildContext context) async {
+    await Clipboard.setData(
+      ClipboardData(text: controller.exportSettingsJson()),
+    );
+    if (!context.mounted) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.hideCurrentSnackBar();
+    messenger?.showSnackBar(
+      SnackBar(
+        content: Text(controller.strings.backupCopiedSnackbar),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
+  Future<void> _handleImportBackup(BuildContext context) async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final ok = await controller.importSettingsJson(data?.text ?? '');
+    if (!context.mounted) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.hideCurrentSnackBar();
+    messenger?.showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? controller.strings.backupImportedSnackbar
+              : controller.strings.backupInvalidSnackbar,
+        ),
+        duration: const Duration(seconds: 2),
+      ),
+    );
   }
 
   Future<void> _handleResetSettings(BuildContext context) async {
@@ -1312,7 +1406,7 @@ class _HiddenAppRow extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(
             child: Text(
-              app.label,
+              controller.displayLabelFor(app),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.bodyLarge,

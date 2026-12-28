@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
@@ -64,6 +65,38 @@ class LauncherController extends ChangeNotifier {
   bool isPinnedToHome(String packageName) => _homeSet.contains(packageName);
 
   bool isHidden(String packageName) => _hiddenSet.contains(packageName);
+
+  int launchCountFor(String packageName) =>
+      _settings.launchCounts[packageName] ?? 0;
+
+  String? customLabelFor(String packageName) =>
+      _settings.customLabels[packageName];
+
+  /// Display label preferring a user-assigned custom label over the Android default.
+  String displayLabelFor(AppEntry app) {
+    final custom = _settings.customLabels[app.packageName];
+    if (custom != null && custom.trim().isNotEmpty) {
+      return custom.trim();
+    }
+    return app.label;
+  }
+
+  String indexLetterFor(AppEntry app) =>
+      AppEntry.indexLetterFor(displayLabelFor(app));
+
+  bool canMoveInDock(String packageName, int delta) {
+    final idx = _settings.dockPackages.indexOf(packageName);
+    if (idx < 0) return false;
+    final target = idx + delta;
+    return target >= 0 && target < _settings.dockPackages.length;
+  }
+
+  bool canMoveOnHome(String packageName, int delta) {
+    final idx = _settings.homePackages.indexOf(packageName);
+    if (idx < 0) return false;
+    final target = idx + delta;
+    return target >= 0 && target < _settings.homePackages.length;
+  }
 
   Uint8List? iconFor(String packageName) => _icons[packageName];
 
@@ -190,6 +223,25 @@ class LauncherController extends ChangeNotifier {
         visible.add(app);
       }
     }
+    visible.sort((a, b) {
+      switch (_settings.drawerSortOrder) {
+        case DrawerSortOrder.mostUsed:
+          final ca = _settings.launchCounts[a.packageName] ?? 0;
+          final cb = _settings.launchCounts[b.packageName] ?? 0;
+          if (ca != cb) return cb.compareTo(ca);
+          break;
+        case DrawerSortOrder.newest:
+          if (a.firstInstallTime != b.firstInstallTime) {
+            return b.firstInstallTime.compareTo(a.firstInstallTime);
+          }
+          break;
+        case DrawerSortOrder.alphabetical:
+          break;
+      }
+      return displayLabelFor(
+        a,
+      ).toLowerCase().compareTo(displayLabelFor(b).toLowerCase());
+    });
     _visibleDrawerApps = List<AppEntry>.unmodifiable(visible);
     _hiddenApps = List<AppEntry>.unmodifiable(hidden);
 
@@ -389,6 +441,86 @@ class LauncherController extends ChangeNotifier {
     _rebuildDerivedLists();
     notifyListeners();
     await _persistSettings();
+  }
+
+  Future<void> moveInDock(String packageName, int delta) async {
+    final list = List<String>.from(_settings.dockPackages);
+    final idx = list.indexOf(packageName);
+    final target = idx + delta;
+    if (idx < 0 || target < 0 || target >= list.length) return;
+    final item = list.removeAt(idx);
+    list.insert(target, item);
+    _settings = _settings.copyWith(dockPackages: list);
+    _rebuildDerivedLists();
+    notifyListeners();
+    await _persistSettings();
+  }
+
+  Future<void> moveOnHome(String packageName, int delta) async {
+    final list = List<String>.from(_settings.homePackages);
+    final idx = list.indexOf(packageName);
+    final target = idx + delta;
+    if (idx < 0 || target < 0 || target >= list.length) return;
+    final item = list.removeAt(idx);
+    list.insert(target, item);
+    _settings = _settings.copyWith(homePackages: list);
+    _rebuildDerivedLists();
+    notifyListeners();
+    await _persistSettings();
+  }
+
+  Future<void> setCustomLabel(String packageName, String? label) async {
+    final nextLabels = Map<String, String>.from(_settings.customLabels);
+    final trimmed = label?.trim() ?? '';
+    if (trimmed.isEmpty) {
+      nextLabels.remove(packageName);
+    } else {
+      nextLabels[packageName] = trimmed;
+    }
+    _settings = _settings.copyWith(customLabels: nextLabels);
+    _rebuildDerivedLists();
+    notifyListeners();
+    await _persistSettings();
+  }
+
+  Future<void> setQuickNote(String note) async {
+    _settings = _settings.copyWith(quickNote: note.trim());
+    notifyListeners();
+    await _persistSettings();
+  }
+
+  /// Exports the full configuration as pretty-printed JSON.
+  String exportSettingsJson() => _settings.encode();
+
+  /// Validates and imports a JSON backup string, returning `true` on success.
+  Future<bool> importSettingsJson(String raw) async {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return false;
+    try {
+      final parsed = jsonDecode(trimmed);
+      if (parsed is! Map<String, dynamic>) {
+        return false;
+      }
+    } catch (_) {
+      return false;
+    }
+    final previous = _settings;
+    final decoded = LauncherSettings.decode(trimmed);
+    await updateSettings(decoded);
+    if (previous.dockPackages != decoded.dockPackages &&
+        decoded.dockPackages.isEmpty &&
+        _allApps.isNotEmpty) {
+      // Keep an initialized dock if imported backup omitted dockPackages.
+      final seeded = _pickInitialDockPackages(_allApps, decoded.dockSlots);
+      _settings = _settings.copyWith(
+        dockPackages: seeded,
+        dockInitialized: true,
+      );
+      _rebuildDerivedLists();
+      notifyListeners();
+      await _persistSettings();
+    }
+    return true;
   }
 
   Future<void> updateSettings(LauncherSettings next) async {

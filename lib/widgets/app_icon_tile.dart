@@ -14,6 +14,7 @@ class AppIconTile extends StatelessWidget {
     required this.showBorders,
     required this.onTap,
     required this.onLongPress,
+    this.displayLabel,
     this.showLabel = true,
     this.iconSize = 52,
     this.overWallpaper = false,
@@ -25,6 +26,7 @@ class AppIconTile extends StatelessWidget {
   final bool showBorders;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
+  final String? displayLabel;
   final bool showLabel;
   final double iconSize;
   final bool overWallpaper;
@@ -55,9 +57,11 @@ class AppIconTile extends StatelessWidget {
                 ])
         : null;
 
+    final labelText = displayLabel ?? app.label;
+
     return Semantics(
       button: true,
-      label: app.label,
+      label: labelText,
       child: InkWell(
         borderRadius: BorderRadius.zero,
         onTap: () {
@@ -75,7 +79,7 @@ class AppIconTile extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: <Widget>[
               SharpAppIcon(
-                label: app.label,
+                label: labelText,
                 iconListenable: iconListenable,
                 size: iconSize,
                 showBorder: showBorders,
@@ -85,7 +89,7 @@ class AppIconTile extends StatelessWidget {
               if (showLabel) ...<Widget>[
                 const SizedBox(height: 6),
                 Text(
-                  app.label,
+                  labelText,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,

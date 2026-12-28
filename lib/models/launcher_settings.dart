@@ -17,6 +17,9 @@ enum IconStyle { pixelMono, pixelColor, original }
 /// Actions available for home screen gestures.
 enum GestureAction { none, notifications, search, settings }
 
+/// Sort order for apps displayed inside the app drawer.
+enum DrawerSortOrder { alphabetical, mostUsed, newest }
+
 /// Immutable launcher configuration persisted as JSON in SharedPreferences.
 @immutable
 class LauncherSettings {
@@ -31,6 +34,9 @@ class LauncherSettings {
     this.use24HourClock = true,
     this.showBattery = true,
     this.showAtAGlance = true,
+    this.showSystemStats = false,
+    this.showQuickNote = false,
+    this.quickNote = '',
     this.showSearchPill = true,
     this.showHomeLabels = true,
     this.showDock = true,
@@ -38,6 +44,7 @@ class LauncherSettings {
     this.doubleTapAction = GestureAction.search,
     this.swipeDownAction = GestureAction.notifications,
     this.drawerLayout = DrawerLayout.grid,
+    this.drawerSortOrder = DrawerSortOrder.alphabetical,
     this.drawerColumns = 4,
     this.iconSizePreset = IconSizePreset.medium,
     this.showDrawerLabels = true,
@@ -48,6 +55,7 @@ class LauncherSettings {
     this.homePackages = const <String>[],
     this.hiddenPackages = const <String>[],
     this.launchCounts = const <String, int>{},
+    this.customLabels = const <String, String>{},
     this.dockInitialized = false,
   });
 
@@ -61,6 +69,9 @@ class LauncherSettings {
   final bool use24HourClock;
   final bool showBattery;
   final bool showAtAGlance;
+  final bool showSystemStats;
+  final bool showQuickNote;
+  final String quickNote;
   final bool showSearchPill;
   final bool showHomeLabels;
   final bool showDock;
@@ -68,6 +79,7 @@ class LauncherSettings {
   final GestureAction doubleTapAction;
   final GestureAction swipeDownAction;
   final DrawerLayout drawerLayout;
+  final DrawerSortOrder drawerSortOrder;
   final int drawerColumns;
   final IconSizePreset iconSizePreset;
   final bool showDrawerLabels;
@@ -78,6 +90,7 @@ class LauncherSettings {
   final List<String> homePackages;
   final List<String> hiddenPackages;
   final Map<String, int> launchCounts;
+  final Map<String, String> customLabels;
   final bool dockInitialized;
 
   /// Convenience getter reflecting whether monochrome pixel-art mode is active.
@@ -103,6 +116,9 @@ class LauncherSettings {
     bool? use24HourClock,
     bool? showBattery,
     bool? showAtAGlance,
+    bool? showSystemStats,
+    bool? showQuickNote,
+    String? quickNote,
     bool? showSearchPill,
     bool? showHomeLabels,
     bool? showDock,
@@ -110,6 +126,7 @@ class LauncherSettings {
     GestureAction? doubleTapAction,
     GestureAction? swipeDownAction,
     DrawerLayout? drawerLayout,
+    DrawerSortOrder? drawerSortOrder,
     int? drawerColumns,
     IconSizePreset? iconSizePreset,
     bool? showDrawerLabels,
@@ -120,6 +137,7 @@ class LauncherSettings {
     List<String>? homePackages,
     List<String>? hiddenPackages,
     Map<String, int>? launchCounts,
+    Map<String, String>? customLabels,
     bool? dockInitialized,
   }) {
     return LauncherSettings(
@@ -133,6 +151,9 @@ class LauncherSettings {
       use24HourClock: use24HourClock ?? this.use24HourClock,
       showBattery: showBattery ?? this.showBattery,
       showAtAGlance: showAtAGlance ?? this.showAtAGlance,
+      showSystemStats: showSystemStats ?? this.showSystemStats,
+      showQuickNote: showQuickNote ?? this.showQuickNote,
+      quickNote: quickNote ?? this.quickNote,
       showSearchPill: showSearchPill ?? this.showSearchPill,
       showHomeLabels: showHomeLabels ?? this.showHomeLabels,
       showDock: showDock ?? this.showDock,
@@ -140,6 +161,7 @@ class LauncherSettings {
       doubleTapAction: doubleTapAction ?? this.doubleTapAction,
       swipeDownAction: swipeDownAction ?? this.swipeDownAction,
       drawerLayout: drawerLayout ?? this.drawerLayout,
+      drawerSortOrder: drawerSortOrder ?? this.drawerSortOrder,
       drawerColumns: (drawerColumns ?? this.drawerColumns).clamp(3, 5),
       iconSizePreset: iconSizePreset ?? this.iconSizePreset,
       showDrawerLabels: showDrawerLabels ?? this.showDrawerLabels,
@@ -150,6 +172,7 @@ class LauncherSettings {
       homePackages: homePackages ?? this.homePackages,
       hiddenPackages: hiddenPackages ?? this.hiddenPackages,
       launchCounts: launchCounts ?? this.launchCounts,
+      customLabels: customLabels ?? this.customLabels,
       dockInitialized: dockInitialized ?? this.dockInitialized,
     );
   }
@@ -166,6 +189,9 @@ class LauncherSettings {
       'use24HourClock': use24HourClock,
       'showBattery': showBattery,
       'showAtAGlance': showAtAGlance,
+      'showSystemStats': showSystemStats,
+      'showQuickNote': showQuickNote,
+      'quickNote': quickNote,
       'showSearchPill': showSearchPill,
       'showHomeLabels': showHomeLabels,
       'showDock': showDock,
@@ -173,6 +199,7 @@ class LauncherSettings {
       'doubleTapAction': doubleTapAction.name,
       'swipeDownAction': swipeDownAction.name,
       'drawerLayout': drawerLayout.name,
+      'drawerSortOrder': drawerSortOrder.name,
       'drawerColumns': drawerColumns,
       'iconSizePreset': iconSizePreset.name,
       'showDrawerLabels': showDrawerLabels,
@@ -183,6 +210,7 @@ class LauncherSettings {
       'homePackages': homePackages,
       'hiddenPackages': hiddenPackages,
       'launchCounts': launchCounts,
+      'customLabels': customLabels,
       'dockInitialized': dockInitialized,
     };
   }
@@ -224,6 +252,11 @@ class LauncherSettings {
         decoded['drawerLayout'],
         DrawerLayout.grid,
       );
+      final drawerSortOrder = _enumByName(
+        DrawerSortOrder.values,
+        decoded['drawerSortOrder'],
+        DrawerSortOrder.alphabetical,
+      );
       final iconSizePreset = _enumByName(
         IconSizePreset.values,
         decoded['iconSizePreset'],
@@ -256,6 +289,18 @@ class LauncherSettings {
         }
       }
 
+      final rawLabels = decoded['customLabels'];
+      final labels = <String, String>{};
+      if (rawLabels is Map) {
+        for (final entry in rawLabels.entries) {
+          final key = entry.key;
+          final val = entry.value;
+          if (key is String && val is String && val.trim().isNotEmpty) {
+            labels[key] = val.trim();
+          }
+        }
+      }
+
       return LauncherSettings(
         locale: locale,
         themeMode: themeMode,
@@ -270,6 +315,9 @@ class LauncherSettings {
         use24HourClock: (decoded['use24HourClock'] as bool?) ?? true,
         showBattery: (decoded['showBattery'] as bool?) ?? true,
         showAtAGlance: (decoded['showAtAGlance'] as bool?) ?? true,
+        showSystemStats: (decoded['showSystemStats'] as bool?) ?? false,
+        showQuickNote: (decoded['showQuickNote'] as bool?) ?? false,
+        quickNote: (decoded['quickNote'] as String?) ?? '',
         showSearchPill: (decoded['showSearchPill'] as bool?) ?? true,
         showHomeLabels: (decoded['showHomeLabels'] as bool?) ?? true,
         showDock: (decoded['showDock'] as bool?) ?? true,
@@ -277,6 +325,7 @@ class LauncherSettings {
         doubleTapAction: doubleTapAction,
         swipeDownAction: swipeDownAction,
         drawerLayout: drawerLayout,
+        drawerSortOrder: drawerSortOrder,
         drawerColumns: ((decoded['drawerColumns'] as num?)?.toInt() ?? 4).clamp(
           3,
           5,
@@ -290,6 +339,7 @@ class LauncherSettings {
         homePackages: _stringList(decoded['homePackages']),
         hiddenPackages: _stringList(decoded['hiddenPackages']),
         launchCounts: counts,
+        customLabels: labels,
         dockInitialized: (decoded['dockInitialized'] as bool?) ?? false,
       );
     } catch (_) {

@@ -1,6 +1,7 @@
 package com.omon.omon_launcher
 
 import android.annotation.SuppressLint
+import android.app.ActivityManager
 import android.app.WallpaperColors
 import android.app.WallpaperManager
 import android.content.ActivityNotFoundException
@@ -20,8 +21,10 @@ import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.os.StatFs
 import android.os.UserManager
 import android.provider.AlarmClock
 import android.provider.CalendarContract
@@ -615,8 +618,31 @@ class MainActivity : FlutterActivity() {
             "isCharging" to isCharging,
             "accentColor" to accentColor,
             "wallpaperSupportsDarkText" to supportsDarkText,
-            "isDefaultLauncher" to checkIsDefaultLauncher()
+            "isDefaultLauncher" to checkIsDefaultLauncher(),
+            "ramFreeMb" to readFreeRamMb(),
+            "storageFreeGb" to readFreeStorageGb()
         )
+    }
+
+    private fun readFreeRamMb(): Int {
+        return try {
+            val am = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return -1
+            val memInfo = ActivityManager.MemoryInfo()
+            am.getMemoryInfo(memInfo)
+            (memInfo.availMem / (1024L * 1024L)).toInt()
+        } catch (_: Exception) {
+            -1
+        }
+    }
+
+    private fun readFreeStorageGb(): Double {
+        return try {
+            val stat = StatFs(Environment.getDataDirectory().path)
+            val bytes = stat.availableBlocksLong * stat.blockSizeLong
+            bytes / (1024.0 * 1024.0 * 1024.0)
+        } catch (_: Exception) {
+            -1.0
+        }
     }
 
     private fun registerPackageReceiver() {

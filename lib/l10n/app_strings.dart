@@ -123,9 +123,21 @@ class AppStrings {
   String get unpinFromDock => _isTr ? 'Alt çubuktan kaldır' : 'Unpin from dock';
   String get pinToHome => _isTr ? 'Ana ekrana ekle' : 'Pin to home';
   String get unpinFromHome => _isTr ? 'Ana ekrandan kaldır' : 'Unpin from home';
+  String get moveLeft => _isTr ? 'Sola taşı' : 'Move left';
+  String get moveRight => _isTr ? 'Sağa taşı' : 'Move right';
+  String get renameApp => _isTr ? 'Yeniden adlandır' : 'Rename app';
+  String get customLabelHint =>
+      _isTr ? 'Özel uygulama adı' : 'Custom display name';
+  String get resetName => _isTr ? 'Varsayılan' : 'Default';
+  String get save => _isTr ? 'Kaydet' : 'Save';
+  String get cancel => _isTr ? 'İptal' : 'Cancel';
   String get hideApp => _isTr ? 'Uygulamayı gizle' : 'Hide app';
   String get appInfo => _isTr ? 'Uygulama bilgisi' : 'App info';
   String get uninstall => _isTr ? 'Kaldır' : 'Uninstall';
+  String openedCount(int count) =>
+      _isTr ? '$count kez açıldı' : 'Opened ${count}x';
+  String get systemAppTag => _isTr ? 'Sistem' : 'System';
+  String get userAppTag => _isTr ? 'Kullanıcı' : 'User';
   String hiddenSnackbar(String name) =>
       _isTr ? '$name gizlendi' : '$name hidden';
   String get undo => _isTr ? 'Geri al' : 'Undo';
@@ -174,6 +186,18 @@ class AppStrings {
       _isTr ? 'Üst kısımda saat, tarih ve pil göster' : 'Show clock, date, and battery on home';
   String get clock24hTitle => _isTr ? '24 saat biçimi' : '24-hour clock';
   String get showBatteryTitle => _isTr ? 'Pil yüzdesi' : 'Show battery';
+  String get systemStatsTitle =>
+      _isTr ? 'Sistem bilgisi (RAM/Depolama)' : 'System telemetry (RAM/ROM)';
+  String get systemStatsSubtitle => _isTr
+      ? 'Üst başlıkta boş RAM ve depolama göster'
+      : 'Show free memory and storage under the clock';
+  String get quickNoteTitle => _isTr ? 'Ana ekran notu' : 'Home focus note';
+  String get quickNoteSubtitle => _isTr
+      ? 'Üstte düzenlenebilir kısa hatırlatma kutusu göster'
+      : 'Show an editable minimalist note under the clock';
+  String get quickNotePlaceholder =>
+      _isTr ? 'Not eklemek için dokun...' : 'Tap to add a note...';
+  String get quickNoteEditTitle => _isTr ? 'Ana ekran notu' : 'Focus note';
   String get searchBarTitle => _isTr ? 'Arama çubuğu' : 'Search bar';
   String get searchBarSubtitle =>
       _isTr ? 'Ana ekranda hızlı arama kutusu göster' : 'Show quick search box on home';
@@ -193,6 +217,10 @@ class AppStrings {
   String get drawerLayoutTitle => _isTr ? 'Görünüm düzeni' : 'Layout mode';
   String get layoutGrid => _isTr ? 'Izgara' : 'Grid';
   String get layoutList => _isTr ? 'Liste' : 'List';
+  String get drawerSortTitle => _isTr ? 'Sıralama' : 'Sort order';
+  String get sortAlpha => 'A–Z';
+  String get sortMostUsed => _isTr ? 'Sık' : 'Used';
+  String get sortNewest => _isTr ? 'Yeni' : 'New';
   String get drawerColumnsTitle => _isTr ? 'Izgara sütunu' : 'Grid columns';
   String get iconSizeTitle => _isTr ? 'Simge boyutu' : 'Icon size';
   String get sizeCompact => _isTr ? 'Küçük' : 'Compact';
@@ -215,6 +243,22 @@ class AppStrings {
 
   // Settings: System & About
   String get sectionSystem => _isTr ? 'Sistem' : 'System';
+  String get exportBackupTitle =>
+      _isTr ? 'Yedeği kopyala (JSON)' : 'Copy backup (JSON)';
+  String get exportBackupSubtitle => _isTr
+      ? 'Tüm ayar ve etiketleri panoya kopyala'
+      : 'Copy all settings and custom labels to clipboard';
+  String get importBackupTitle =>
+      _isTr ? 'Yedeği yapıştır (JSON)' : 'Import backup (JSON)';
+  String get importBackupSubtitle => _isTr
+      ? 'Panodaki JSON yedeğinden ayarları geri yükle'
+      : 'Restore settings from JSON in clipboard';
+  String get backupCopiedSnackbar =>
+      _isTr ? 'Yedek panoya kopyalandı' : 'Backup copied to clipboard';
+  String get backupImportedSnackbar =>
+      _isTr ? 'Yedek başarıyla yüklendi' : 'Backup restored from clipboard';
+  String get backupInvalidSnackbar =>
+      _isTr ? 'Geçersiz JSON yedeği' : 'Clipboard does not contain valid JSON';
   String get resetSettingsTitle =>
       _isTr ? 'Ayarları sıfırla' : 'Reset all settings';
   String get resetSettingsSubtitle => _isTr

@@ -12,6 +12,9 @@ class AtAGlanceHeader extends StatefulWidget {
     required this.strings,
     required this.use24HourClock,
     required this.showBattery,
+    this.showSystemStats = false,
+    this.ramFreeMb = -1,
+    this.storageFreeGb = -1.0,
     required this.showBorders,
     required this.solidCanvas,
     required this.useDarkForeground,
@@ -24,6 +27,9 @@ class AtAGlanceHeader extends StatefulWidget {
   final AppStrings strings;
   final bool use24HourClock;
   final bool showBattery;
+  final bool showSystemStats;
+  final int ramFreeMb;
+  final double storageFreeGb;
   final bool showBorders;
   final bool solidCanvas;
   final bool useDarkForeground;
@@ -119,6 +125,13 @@ class _AtAGlanceHeaderState extends State<AtAGlanceHeader>
                 ]);
 
     final showBatteryReadout = widget.showBattery && widget.batteryLevel >= 0;
+    final hasRam = widget.ramFreeMb >= 0;
+    final hasStorage = widget.storageFreeGb >= 0;
+    final showTelemetry = widget.showSystemStats && (hasRam || hasStorage);
+    final telemetryParts = <String>[
+      if (hasRam) 'RAM ${(widget.ramFreeMb / 1024).toStringAsFixed(1)}G',
+      if (hasStorage) 'ROM ${widget.storageFreeGb.toStringAsFixed(0)}G',
+    ];
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
@@ -230,6 +243,23 @@ class _AtAGlanceHeaderState extends State<AtAGlanceHeader>
                 ],
               ],
             ),
+            if (showTelemetry) ...<Widget>[
+              const SizedBox(height: 6),
+              Text(
+                telemetryParts.join(' // '),
+                style: TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 1.0,
+                  color: secondaryFg.withValues(alpha: 0.72),
+                  fontFeatures: const <FontFeature>[
+                    FontFeature.tabularFigures(),
+                  ],
+                  shadows: shadows,
+                ),
+              ),
+            ],
           ],
         ),
       ),

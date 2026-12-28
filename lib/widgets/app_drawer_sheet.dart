@@ -81,7 +81,9 @@ class _AppDrawerSheetState extends State<AppDrawerSheet> {
     required double itemExtent,
     required double headerOffset,
   }) {
-    final index = apps.indexWhere((a) => a.indexLetter == letter);
+    final index = apps.indexWhere(
+      (a) => widget.controller.indexLetterFor(a) == letter,
+    );
     if (index < 0 || !_scrollController.hasClients) return;
     final row = isList ? index : (index ~/ columns);
     final target = (headerOffset + row * itemExtent).clamp(
@@ -117,7 +119,14 @@ class _AppDrawerSheetState extends State<AppDrawerSheet> {
         final filtered = trimmedQuery.isEmpty
             ? allVisible
             : allVisible
-                  .where((app) => app.matchesQuery(trimmedQuery))
+                  .where(
+                    (app) => app.matchesQuery(
+                      trimmedQuery,
+                      customLabel: widget.controller.customLabelFor(
+                        app.packageName,
+                      ),
+                    ),
+                  )
                   .toList(growable: false);
 
         final recent = (trimmedQuery.isEmpty && settings.showRecentApps)
@@ -139,11 +148,13 @@ class _AppDrawerSheetState extends State<AppDrawerSheet> {
             ? '[${filtered.length}]'
             : '[${filtered.length}/${allVisible.length}]';
 
+        final isAlphaSort =
+            settings.drawerSortOrder == DrawerSortOrder.alphabetical;
         final availableLetters = <String>[];
-        if (trimmedQuery.isEmpty && settings.showAlphabetIndex) {
+        if (trimmedQuery.isEmpty && settings.showAlphabetIndex && isAlphaSort) {
           final seen = <String>{};
           for (final app in filtered) {
-            final letter = app.indexLetter;
+            final letter = widget.controller.indexLetterFor(app);
             if (seen.add(letter)) {
               availableLetters.add(letter);
             }
@@ -335,6 +346,8 @@ class _AppDrawerSheetState extends State<AppDrawerSheet> {
                                           final app = recent[index];
                                           return AppIconTile(
                                             app: app,
+                                            displayLabel: widget.controller
+                                                .displayLabelFor(app),
                                             iconListenable: widget.controller
                                                 .iconListenableFor(
                                                   app.packageName,
@@ -431,6 +444,14 @@ class _AppDrawerSheetState extends State<AppDrawerSheet> {
                                           final app = filtered[index];
                                           return _BrutalistAppListRow(
                                             app: app,
+                                            displayLabel: widget.controller
+                                                .displayLabelFor(app),
+                                            trailingBadge:
+                                                settings.drawerSortOrder ==
+                                                    DrawerSortOrder.mostUsed
+                                                ? '${widget.controller.launchCountFor(app.packageName)}x'
+                                                : widget.controller
+                                                      .indexLetterFor(app),
                                             iconListenable: widget.controller
                                                 .iconListenableFor(
                                                   app.packageName,
@@ -469,6 +490,8 @@ class _AppDrawerSheetState extends State<AppDrawerSheet> {
                                           final app = filtered[index];
                                           return AppIconTile(
                                             app: app,
+                                            displayLabel: widget.controller
+                                                .displayLabelFor(app),
                                             iconListenable: widget.controller
                                                 .iconListenableFor(
                                                   app.packageName,
@@ -575,6 +598,8 @@ class _AppDrawerSheetState extends State<AppDrawerSheet> {
 class _BrutalistAppListRow extends StatelessWidget {
   const _BrutalistAppListRow({
     required this.app,
+    required this.displayLabel,
+    required this.trailingBadge,
     required this.iconListenable,
     required this.iconSize,
     required this.showBorders,
@@ -583,6 +608,8 @@ class _BrutalistAppListRow extends StatelessWidget {
   });
 
   final AppEntry app;
+  final String displayLabel;
+  final String trailingBadge;
   final ValueListenable<Uint8List?> iconListenable;
   final double iconSize;
   final bool showBorders;
@@ -596,7 +623,7 @@ class _BrutalistAppListRow extends StatelessWidget {
 
     return Semantics(
       button: true,
-      label: app.label,
+      label: displayLabel,
       child: InkWell(
         borderRadius: BorderRadius.zero,
         onTap: () {
@@ -617,7 +644,7 @@ class _BrutalistAppListRow extends StatelessWidget {
           child: Row(
             children: <Widget>[
               SharpAppIcon(
-                label: app.label,
+                label: displayLabel,
                 iconListenable: iconListenable,
                 size: iconSize,
                 showBorder: showBorders,
@@ -625,7 +652,7 @@ class _BrutalistAppListRow extends StatelessWidget {
               const SizedBox(width: 14),
               Expanded(
                 child: Text(
-                  app.label,
+                  displayLabel,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: textTheme.bodyLarge?.copyWith(
@@ -635,9 +662,12 @@ class _BrutalistAppListRow extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               Text(
-                app.indexLetter,
+                trailingBadge,
                 style: textTheme.labelSmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant.withValues(alpha: 0.55),
+                  color: colorScheme.onSurfaceVariant.withValues(alpha: 0.65),
+                  fontFeatures: const <FontFeature>[
+                    FontFeature.tabularFigures(),
+                  ],
                 ),
               ),
             ],

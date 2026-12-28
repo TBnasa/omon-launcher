@@ -274,6 +274,82 @@ class _HomeScreenState extends State<HomeScreen>
     }
   }
 
+  void _showQuickNoteDialog() {
+    HapticFeedback.selectionClick();
+    final strings = widget.controller.strings;
+    final isTr = widget.controller.settings.locale == AppLocale.tr;
+    final noteController = TextEditingController(
+      text: widget.controller.settings.quickNote,
+    );
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        final colorScheme = Theme.of(dialogContext).colorScheme;
+        final textTheme = Theme.of(dialogContext).textTheme;
+        return AlertDialog(
+          title: Text(
+            OmonTheme.upper(strings.quickNoteEditTitle, turkish: isTr),
+            style: textTheme.titleMedium,
+          ),
+          content: TextField(
+            controller: noteController,
+            autofocus: true,
+            maxLines: 3,
+            maxLength: 140,
+            cursorColor: colorScheme.onSurface,
+            cursorRadius: Radius.zero,
+            style: textTheme.bodyMedium,
+            decoration: InputDecoration(
+              hintText: strings.quickNotePlaceholder,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.zero,
+                borderSide: BorderSide(
+                  color: colorScheme.onSurface,
+                  width: OmonTheme.borderWidth,
+                ),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.zero,
+                borderSide: BorderSide(
+                  color: colorScheme.outline,
+                  width: OmonTheme.thinBorderWidth,
+                ),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.zero,
+                borderSide: BorderSide(
+                  color: colorScheme.onSurface,
+                  width: OmonTheme.borderWidth,
+                ),
+              ),
+            ),
+          ),
+          actions: <Widget>[
+            if (widget.controller.settings.quickNote.isNotEmpty)
+              TextButton(
+                onPressed: () {
+                  widget.controller.setQuickNote('');
+                  Navigator.of(dialogContext).pop();
+                },
+                child: Text(OmonTheme.upper(strings.clear, turkish: isTr)),
+              ),
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: Text(OmonTheme.upper(strings.cancel, turkish: isTr)),
+            ),
+            FilledButton(
+              onPressed: () {
+                widget.controller.setQuickNote(noteController.text);
+                Navigator.of(dialogContext).pop();
+              },
+              child: Text(OmonTheme.upper(strings.save, turkish: isTr)),
+            ),
+          ],
+        );
+      },
+    ).whenComplete(noteController.dispose);
+  }
+
   void _openSettings() {
     _dismissKeyboard();
     Navigator.of(context).push(
@@ -390,6 +466,9 @@ class _HomeScreenState extends State<HomeScreen>
                       strings: strings,
                       use24HourClock: settings.use24HourClock,
                       showBattery: settings.showBattery,
+                      showSystemStats: settings.showSystemStats,
+                      ramFreeMb: systemInfo.ramFreeMb,
+                      storageFreeGb: systemInfo.storageFreeGb,
                       showBorders: settings.showBorders,
                       solidCanvas: settings.solidCanvas,
                       useDarkForeground: useDarkForeground,
@@ -400,6 +479,16 @@ class _HomeScreenState extends State<HomeScreen>
                     )
                   else
                     const SizedBox(height: 16),
+
+                  if (settings.showQuickNote)
+                    _QuickNoteBlock(
+                      note: settings.quickNote,
+                      placeholder: strings.quickNotePlaceholder,
+                      showBorders: settings.showBorders,
+                      solidCanvas: settings.solidCanvas,
+                      useDarkForeground: useDarkForeground,
+                      onTap: _showQuickNoteDialog,
+                    ),
 
                   // Open minimalist breathing area + pinned home apps near bottom.
                   Expanded(
@@ -665,6 +754,7 @@ class _PinnedHomeGrid extends StatelessWidget {
           final app = apps[index];
           return AppIconTile(
             app: app,
+            displayLabel: controller.displayLabelFor(app),
             iconListenable: controller.iconListenableFor(app.packageName),
             showBorders: settings.showBorders,
             iconSize: iconSize,
@@ -737,6 +827,7 @@ class _BrutalistDock extends StatelessWidget {
                 return Expanded(
                   child: AppIconTile(
                     app: app,
+                    displayLabel: controller.displayLabelFor(app),
                     iconListenable: controller.iconListenableFor(
                       app.packageName,
                     ),
@@ -833,6 +924,85 @@ class _BrutalistSearchBar extends StatelessWidget {
                 onPressed: onTapSettings,
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _QuickNoteBlock extends StatelessWidget {
+  const _QuickNoteBlock({
+    required this.note,
+    required this.placeholder,
+    required this.showBorders,
+    required this.solidCanvas,
+    required this.useDarkForeground,
+    required this.onTap,
+  });
+
+  final String note;
+  final String placeholder;
+  final bool showBorders;
+  final bool solidCanvas;
+  final bool useDarkForeground;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = useDarkForeground
+        ? const Color(0xFF000000)
+        : const Color(0xFFFFFFFF);
+    final bg = solidCanvas
+        ? Colors.transparent
+        : (useDarkForeground
+              ? const Color(0xB3FFFFFF)
+              : const Color(0x99000000));
+    final isEmpty = note.trim().isEmpty;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+      child: Material(
+        color: bg,
+        borderRadius: BorderRadius.zero,
+        child: InkWell(
+          borderRadius: BorderRadius.zero,
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: showBorders
+                ? BoxDecoration(
+                    borderRadius: BorderRadius.zero,
+                    border: Border.all(
+                      color: fg.withValues(alpha: isEmpty ? 0.35 : 0.72),
+                      width: OmonTheme.thinBorderWidth,
+                    ),
+                  )
+                : null,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Icon(
+                  Icons.edit_note_sharp,
+                  size: 16,
+                  color: fg.withValues(alpha: isEmpty ? 0.55 : 0.85),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    isEmpty ? placeholder : note,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 12,
+                      height: 1.35,
+                      color: fg.withValues(alpha: isEmpty ? 0.55 : 0.90),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

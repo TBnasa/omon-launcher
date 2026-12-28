@@ -42,7 +42,7 @@ class AppEntry {
   }
 
   /// Matches against label or package name with case-insensitive English & Turkish folding.
-  bool matchesQuery(String rawQuery) {
+  bool matchesQuery(String rawQuery, {String? customLabel}) {
     final q = normalizeTurkishSearch(rawQuery);
     if (q.isEmpty) return true;
     final normLabel = normalizeTurkishSearch(label);
@@ -50,7 +50,23 @@ class AppEntry {
     final asciiQuery = foldTurkishToAscii(q);
     final asciiLabel = foldTurkishToAscii(normLabel);
     if (asciiLabel.contains(asciiQuery)) return true;
+    if (customLabel != null && customLabel.trim().isNotEmpty) {
+      final normCustom = normalizeTurkishSearch(customLabel);
+      if (normCustom.contains(q)) return true;
+      if (foldTurkishToAscii(normCustom).contains(asciiQuery)) return true;
+    }
     return packageName.toLowerCase().contains(asciiQuery);
+  }
+
+  /// Computes the A-Z index letter for an arbitrary display label.
+  static String indexLetterFor(String displayLabel) {
+    final trimmed = displayLabel.trim();
+    if (trimmed.isEmpty) return '#';
+    final first = _toTurkishUpper(trimmed.substring(0, 1));
+    if (RegExp(r'^[A-ZÇĞİÖŞÜ]$').hasMatch(first)) {
+      return first;
+    }
+    return '#';
   }
 
   static String _toTurkishUpper(String s) {
@@ -98,6 +114,8 @@ class SystemInfo {
     this.accentColorValue,
     this.wallpaperSupportsDarkText = false,
     this.isDefaultLauncher = false,
+    this.ramFreeMb = -1,
+    this.storageFreeGb = -1.0,
   });
 
   final int batteryLevel;
@@ -105,6 +123,8 @@ class SystemInfo {
   final int? accentColorValue;
   final bool wallpaperSupportsDarkText;
   final bool isDefaultLauncher;
+  final int ramFreeMb;
+  final double storageFreeGb;
 
   factory SystemInfo.fromMap(Map<Object?, Object?>? map) {
     if (map == null) return const SystemInfo();
@@ -115,6 +135,8 @@ class SystemInfo {
       wallpaperSupportsDarkText:
           (map['wallpaperSupportsDarkText'] as bool?) ?? false,
       isDefaultLauncher: (map['isDefaultLauncher'] as bool?) ?? false,
+      ramFreeMb: (map['ramFreeMb'] as num?)?.toInt() ?? -1,
+      storageFreeGb: (map['storageFreeGb'] as num?)?.toDouble() ?? -1.0,
     );
   }
 
@@ -126,7 +148,9 @@ class SystemInfo {
         other.isCharging == isCharging &&
         other.accentColorValue == accentColorValue &&
         other.wallpaperSupportsDarkText == wallpaperSupportsDarkText &&
-        other.isDefaultLauncher == isDefaultLauncher;
+        other.isDefaultLauncher == isDefaultLauncher &&
+        other.ramFreeMb == ramFreeMb &&
+        (other.storageFreeGb - storageFreeGb).abs() < 0.05;
   }
 
   @override
@@ -136,5 +160,7 @@ class SystemInfo {
     accentColorValue,
     wallpaperSupportsDarkText,
     isDefaultLauncher,
+    ramFreeMb,
+    storageFreeGb.round(),
   );
 }
